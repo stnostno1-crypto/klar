@@ -147,3 +147,6 @@ details[open] summary::after{content:"–"}
 .haptic{position:fixed;left:-99px;top:0;width:1px;height:1px;opacity:0;overflow:hidden}
 body.nonav .tabs{display:none}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.lockorb{position:relative;width:96px;height:96px;margin:18px auto 14px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#c9fff2,var(--g1) 42%,#0e7490 100%);box-shadow:0 0 50px rgba(52,211,153,.6),0 0 120px rgba(34,211,238,.3);animation:glow 3s ease-in-out infinite}
+.lockorb::after{content:"";position:absolute;inset:44px 29px 22px;border-radius:7px;background:#04120d}
+.lockorb::before{content:"";position:absolute;left:35px;top:24px;width:16px;height:20px;border:5px solid #04120d;border-bottom:0;border-radius:13px 13px 0 0}

@@ -53,12 +53,13 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 const standalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const hue = (i, n) => Math.round(150 - (i / (n - 1)) * 150); // grün → rot
-const greet = () => { const h = new Date().getHours(); return h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 17 ? 'Hallo' : h < 22 ? 'Guten Abend' : 'Gute Nacht'; };
+const greet = () => { const h = new Date().getHours(); return (h < 5 ? 'Gute Nacht' : h < 11 ? 'Guten Morgen' : h < 17 ? 'Hallo' : h < 22 ? 'Guten Abend' : 'Gute Nacht') + nm(); };
+const nm = (pre = ', ') => S?.name ? pre + esc(S.name) : '';
 
 // ---------- Daten ----------
 const fresh = () => ({
   v: V, setup: false, quitDate: today(), costPerDay: 0, goal: { label: '', amount: 0 },
-  reasons: [], plans: [], contacts: [], entries: [], checklist: {}, lastBackup: null, seen: [],
+  name: '', reasons: [], plans: [], contacts: [], entries: [], checklist: {}, lastBackup: null, seen: [],
   distractions: ['10 Minuten rausgehen', 'Kalt duschen', 'Jemanden anrufen', 'Etwas essen oder trinken', 'Musik an und aufräumen']
 });
 const migrations = {}; // z. B. 1: d => ({ ...d, v: 2, neuesFeld: [] })
@@ -67,12 +68,39 @@ function migrate(d) {
   while (d.v < V) d = migrations[d.v](d);
   return { ...fresh(), ...d };
 }
-function load() { try { return migrate(JSON.parse(localStorage.getItem(KEY))) || fresh(); } catch { return fresh(); } }
-let S = load();
-function save() {
-  try { localStorage.setItem(KEY, JSON.stringify(S)); }
-  catch { toast('Speichern fehlgeschlagen. Bitte ein Backup machen.'); }
+// Daten liegen nur verschlüsselt vor (AES-GCM, Schlüssel per PBKDF2 aus deinem Passwort).
+// Das Passwort selbst wird nirgends gespeichert; ein falsches Passwort lässt die Entschlüsselung scheitern.
+const EKEY = 'klar.enc', ITER = 600000, te = new TextEncoder(), td = new TextDecoder();
+const b64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
+const ub64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const envelope = () => { try { return JSON.parse(localStorage.getItem(EKEY)); } catch { return null; } };
+async function derive(pw, salt) {
+  const base = await crypto.subtle.importKey('raw', te.encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: ITER, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
+async function seal(k, salt, json) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, te.encode(json));
+  localStorage.setItem(EKEY, JSON.stringify({ v: 1, iter: ITER, salt: b64(salt), iv: b64(iv), ct: b64(ct) }));
+}
+async function unseal(pw, env = envelope()) {
+  const salt = ub64(env.salt), k = await derive(pw, salt);
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ub64(env.iv) }, k, ub64(env.ct)); // wirft bei falschem Passwort
+  return { k, salt, data: migrate(JSON.parse(td.decode(pt))) || fresh() };
+}
+let S = null, key = null, salt = null, saving = Promise.resolve();
+function save() {
+  if (!key) return;
+  const k = key, sl = salt, json = JSON.stringify(S);
+  saving = saving.then(() => seal(k, sl, json)).catch(() => toast('Speichern fehlgeschlagen. Bitte ein Backup machen.'));
+}
+async function setPassword(pw, data) {
+  salt = crypto.getRandomValues(new Uint8Array(16)); key = await derive(pw, salt); S = data;
+  await seal(key, salt, JSON.stringify(S));
+  try { localStorage.removeItem(KEY); } catch {} // alte unverschlüsselte Version entfernen
+}
+function legacy() { try { return migrate(JSON.parse(localStorage.getItem(KEY))); } catch { return null; } }
+function lock() { key = null; salt = null; S = null; for (const o of document.querySelectorAll(".overlay")) o.remove(); render(); }
 const byType = t => S.entries.filter(e => e.type === t);
 
 function stats() {
@@ -188,7 +216,7 @@ const scale = a => `<div class="scale">${Array.from({ length: 10 }, (_, i) => `<
 const lapseLink = '<p class="center pad"><a href="#ausrutscher">Ich habe konsumiert</a></p>';
 function sos() {
   const st = sosS.step;
-  if (st === 'rate') return `<h1>Du schaffst das.</h1><p class="mut">Wie stark ist das Verlangen gerade? Ein Tipp genügt.</p>${scale('before')}
+  if (st === 'rate') return `<h1>Du schaffst das${nm()}.</h1><p class="mut">Wie stark ist das Verlangen gerade? Ein Tipp genügt.</p>${scale('before')}
     <p class="faint center pad">1 = kaum · 10 = extrem</p>${lapseLink}`;
   if (st === 'breathe') return `<h1>Du musst jetzt nichts entscheiden.</h1>
     <p class="mut">Atme mit dem Orb. Verlangen kommt in Wellen und flaut wieder ab, auch ohne Konsum. Bleib ein paar Minuten.</p>
@@ -211,14 +239,14 @@ function sos() {
   if (st === 'after') return `<h1>Und jetzt?</h1><p class="mut">Wie stark ist das Verlangen jetzt?</p>${scale('after')}`;
   const e = S.entries.find(x => x.id === sosS.id) || {};
   return `<div class="win gt">${e.after < e.before ? `${e.before} → ${e.after}` : 'Stark.'}</div>
-    <h1 class="center">${e.after < e.before ? 'Welle geritten. Geschafft.' : 'Du hast nicht konsumiert. Das zählt.'}</h1>
+    <h1 class="center">${e.after < e.before ? `Welle geritten${nm()}. Geschafft.` : `Du hast nicht konsumiert${nm()}. Das zählt.`}</h1>
     <p class="center"><span class="xpgain">+${XP.craving} XP</span></p>
     <p class="mut center">Jedes überstandene Verlangen macht das nächste leichter. Ist gespeichert.</p>
     <div class="stack"><a class="btn pri full" href="#heute">Fertig</a><button class="full" data-a="step" data-s="breathe">Noch mal atmen</button></div>`;
 }
 
 function ausrutscher() {
-  return `<h1>Ein Ausrutscher ist ein Lernmoment, kein Neustart bei null.</h1>
+  return `<h1>${S.name ? esc(S.name) + ', ein' : 'Ein'} Ausrutscher ist ein Lernmoment, kein Neustart bei null.</h1>
   <p class="mut">Deine konsumfreien Tage, XP und deine Pflanze bleiben. Schau nach vorn: Was hilft dir in den nächsten 24 Stunden?</p>
   <form class="card" data-f="lapse">
     <label for="ld">Wann?</label><input type="date" id="ld" name="date" value="${today()}" max="${today()}">
@@ -294,7 +322,7 @@ const listEd = (k, title, rows, form) => `<div class="card"><h2>${title}</h2>
   <form data-f="add" data-k="${k}">${form}<p></p><button class="full">Hinzufügen</button></form></div>`;
 
 function ich() {
-  return `<h1>Ich</h1>
+  return `<h1>${S.name ? esc(S.name) : 'Ich'}</h1>
   ${listEd('reasons', 'Warum ich aufhöre', S.reasons.map(esc), '<input name="text" required placeholder="z. B. Wieder klar im Kopf sein">')}
   ${listEd('plans', `Wenn-Dann-Pläne <span class="gt">+${XP.plan} XP</span>`, S.plans.map(p => `Wenn <b>${esc(p.trigger)}</b>, dann ${esc(p.action)}`),
     `<label for="pt">Wenn …</label><input id="pt" name="trigger" list="trg" required placeholder="z. B. Feierabend">
@@ -304,6 +332,7 @@ function ich() {
     '<label for="cn2">Name</label><input id="cn2" name="name" required><label for="cp">Telefon</label><input id="cp" name="phone" type="tel" required>')}
   ${listEd('distractions', 'Was mir in akuten Momenten hilft', S.distractions.map(esc), '<input name="text" required placeholder="z. B. Liegestütze bis zur Erschöpfung">')}
   <form class="card" data-f="settings"><h2>Einstellungen</h2>
+    <label for="snm">Dein Name</label><input id="snm" name="name" value="${esc(S.name)}" autocomplete="given-name">
     <label for="sq">Aufhör-Datum</label><input type="date" id="sq" name="quitDate" value="${S.quitDate}" required>
     <label for="sc">Ausgaben pro Tag vorher (€)</label><input id="sc" name="costPerDay" inputmode="decimal" value="${String(S.costPerDay).replace('.', ',')}">
     <label for="sg">Sparziel, z. B. Schulden abbauen</label><input id="sg" name="goalLabel" value="${esc(S.goal.label)}" placeholder="z. B. Ratenkredit">
@@ -311,10 +340,17 @@ function ich() {
     <p></p><button class="pri full">Speichern</button></form>
   <div class="card"><h2>Backup</h2>
     <p class="mut">Deine Daten liegen nur auf diesem Gerät. Löschst du die App vom Home-Bildschirm, sind sie weg. Letztes Backup: ${S.lastBackup ? fmtDay(S.lastBackup) : 'noch keins'}.</p>
+    <p class="faint">Die Backup-Datei ist nicht verschlüsselt. Bewahre sie privat auf, z. B. in einem gesperrten Notizen-Ordner.</p>
     <button class="pri full" data-a="export">Backup sichern</button>
     <textarea id="exp" readonly hidden></textarea>
     ${importUi()}
   </div>
+  <form class="card" data-f="changePw"><h2>Passwort</h2>
+    <p class="mut">Deine Daten sind mit deinem Passwort verschlüsselt. Die App sperrt sich bei jedem Start und nach 2 Minuten im Hintergrund.</p>
+    <label for="op">Aktuelles Passwort</label><input type="password" id="op" name="old" autocomplete="current-password" required>
+    <label for="np">Neues Passwort</label><input type="password" id="np" name="pw" autocomplete="new-password" minlength="8" required>
+    <label for="np2">Neues Passwort wiederholen</label><input type="password" id="np2" name="pw2" autocomplete="new-password" minlength="8" required>
+    <p></p><button class="full">Passwort ändern</button><p></p><button class="full" type="button" data-a="lock">Jetzt sperren</button></form>
   <div class="card"><h2>Alles löschen</h2><p class="mut">Entfernt alle Einträge und Einstellungen von diesem Gerät.</p>
     <button class="full danger" data-a="wipe" data-confirm="Wirklich alles löschen? Nochmal tippen">Alle Daten löschen</button></div>
   <p class="faint center pad">Klar · keine Daten verlassen dein Gerät.</p>`;
@@ -327,6 +363,7 @@ function start() {
     <p class="mut">Hier wächst etwas mit dir: Jeder konsumfreie Tag, jedes besiegte Verlangen lässt deine Pflanze wachsen. Nichts davon geht verloren.</p></div>
   ${standalone() ? '' : `<div class="banner">Zuerst auf den Home-Bildschirm: Teilen-Symbol → „Zum Home-Bildschirm“. Dann die App von dort öffnen und hier einrichten. Safari-Tab und App speichern getrennt.</div>`}
   <form class="card" data-f="setup">
+    <label for="onm">Wie heißt du?</label><input id="onm" name="name" autocomplete="given-name" required>
     <label for="oq">Ab wann bist du konsumfrei?</label><input type="date" id="oq" name="quitDate" value="${today()}" required>
     <label for="oc">Wie viel hast du ungefähr pro Tag ausgegeben (€)?</label><input id="oc" name="costPerDay" inputmode="decimal" placeholder="z. B. 10">
     <label for="or1">Warum hörst du auf? In deinen Worten.</label>
@@ -335,6 +372,31 @@ function start() {
     <label for="oa">Betrag (€, optional)</label><input id="oa" name="goalAmount" inputmode="decimal">
     <p></p><button class="pri full">Los geht's</button></form>
   <div class="card">${importUi()}</div>`;
+}
+
+function lockView() {
+  return `<div class="card hero"><div class="lockorb" aria-hidden="true"></div><h1 class="gt">Willkommen zurück</h1>
+    <p class="mut">Klar ist gesperrt.</p></div>
+  <form class="card" data-f="unlock"><label for="upw">Passwort</label><input type="password" id="upw" name="pw" autocomplete="current-password" required>
+    <p></p><button class="pri full">Entsperren</button></form>
+  <details class="card"><summary>Passwort vergessen?</summary>
+    <p class="mut">Ohne Passwort lassen sich deine Daten nicht entschlüsseln, auch nicht von mir. Du kannst die App zurücksetzen und danach dein letztes Backup wiederherstellen.</p>
+    <button class="full danger" data-a="wipe" data-confirm="Wirklich alles löschen? Nochmal tippen">App zurücksetzen</button></details>`;
+}
+function newPwView() {
+  const old = legacy();
+  return `<div class="card hero"><div class="lockorb" aria-hidden="true"></div><h1 class="gt">${old ? 'Schütze deine Daten' : 'Willkommen bei Klar'}</h1>
+    <p class="mut">Leg ein Passwort fest. Damit wird alles auf diesem Gerät verschlüsselt, und die App fragt bei jedem Öffnen danach.</p></div>
+  ${!old && !standalone() ? `<div class="banner">Zuerst auf den Home-Bildschirm: Teilen-Symbol → „Zum Home-Bildschirm“. Dann die App von dort öffnen und hier einrichten. Safari-Tab und App speichern getrennt.</div>` : ''}
+  <form class="card" data-f="newPw">
+    <label for="pw1">Passwort (mindestens 8 Zeichen)</label><input type="password" id="pw1" name="pw" autocomplete="new-password" minlength="8" required>
+    <label for="pw2">Passwort wiederholen</label><input type="password" id="pw2" name="pw2" autocomplete="new-password" minlength="8" required>
+    <p class="faint">Wichtig: Vergisst du das Passwort, sind die Daten weg. Mach regelmäßig ein Backup. Das iPhone kann das Passwort im Schlüsselbund speichern.</p>
+    <button class="pri full">${old ? 'Verschlüsseln und weiter' : 'Account anlegen'}</button></form>`;
+}
+function nameView() {
+  return `<div class="card hero">${plant(0)}<h1 class="gt">Wie heißt du?</h1><p class="mut">Damit Klar dich persönlich ansprechen kann.</p></div>
+  <form class="card" data-f="name"><label for="nm1">Dein Name</label><input id="nm1" name="name" autocomplete="given-name" required><p></p><button class="pri full">Weiter</button></form>`;
 }
 
 // ---------- Belohnungen ----------
@@ -359,8 +421,8 @@ function celebrate() {
   S.seen = [...S.seen, ...fresh]; save();
   const m = fresh.filter(k => k[0] === 'm').map(k => MILESTONES.find(([d]) => 'm' + d === k)).at(-1);
   const o = document.createElement('div'); o.className = 'overlay';
-  o.innerHTML = m ? `<div class="card"><div class="faint">Meilenstein</div><div class="mega gt">${m[0]}</div><h2>${m[0] === 1 ? 'Tag' : 'Tage'} konsumfrei</h2><p class="mut">${esc(m[1])}</p><button class="pri full" data-a="close">Weiter</button></div>`
-    : `<div class="card">${plant(s.li)}<div class="faint">Level ${s.li + 1}</div><h1 class="gt">${LEVELS[s.li][1]}</h1><p class="mut">Deine Pflanze ist gewachsen. Das hast du dir verdient.</p><button class="pri full" data-a="close">Weiter</button></div>`;
+  o.innerHTML = m ? `<div class="card"><div class="faint">Meilenstein</div><div class="mega gt">${m[0]}</div><h2>${m[0] === 1 ? 'Tag' : 'Tage'} konsumfrei${nm()}</h2><p class="mut">${esc(m[1])}</p><button class="pri full" data-a="close">Weiter</button></div>`
+    : `<div class="card">${plant(s.li)}<div class="faint">Level ${s.li + 1}</div><h1 class="gt">${LEVELS[s.li][1]}</h1><p class="mut">Deine Pflanze ist gewachsen. Das hast du dir verdient${nm()}.</p><button class="pri full" data-a="close">Weiter</button></div>`;
   document.body.append(o); confetti(); haptic();
 }
 function countUp() {
@@ -384,7 +446,8 @@ const actions = {
   del(d) { S.entries = S.entries.filter(e => e.id !== d.id); save(); render(); },
   rm(d) { S[d.k].splice(+d.i, 1); save(); render(); },
   close(d, el) { el.closest('.overlay').remove(); celebrate(); },
-  wipe() { try { localStorage.removeItem(KEY); } catch {} S = fresh(); go('#heute'); },
+  wipe() { try { localStorage.removeItem(KEY); localStorage.removeItem(EKEY); } catch {} key = null; salt = null; S = null; go('#heute'); },
+  lock() { lock(); },
   export() {
     const json = JSON.stringify(S), name = `klar-backup-${today()}.json`;
     let file = null; try { file = new File([json], name, { type: 'application/json' }); } catch {}
@@ -429,17 +492,35 @@ const forms = {
     save(); if (k === 'plans') toast(`+${XP.plan} XP · Plan gespeichert`); render();
   },
   settings(v) {
+    S.name = v.name.trim();
     if (isDate(v.quitDate)) S.quitDate = v.quitDate;
     S.costPerDay = num(v.costPerDay); S.goal = { label: v.goalLabel.trim(), amount: num(v.goalAmount) };
     save(); toast('Gespeichert.'); render();
   },
   setup(v) {
+    S.name = v.name.trim();
     S.quitDate = isDate(v.quitDate) ? v.quitDate : today(); S.costPerDay = num(v.costPerDay);
     S.reasons = [v.r1, v.r2, v.r3].map(r => r.trim()).filter(Boolean);
     S.goal = { label: v.goalLabel.trim(), amount: num(v.goalAmount) }; S.setup = true;
     save(); go('#heute');
   },
-  importText(v) { restore(v.json); }
+  importText(v) { restore(v.json); },
+  async unlock(v, f) {
+    const b = f.querySelector('button'); b.disabled = true; b.textContent = 'Entsperre …';
+    try { const o = await unseal(v.pw); key = o.k; salt = o.salt; S = o.data; haptic(); render(); }
+    catch { b.disabled = false; b.textContent = 'Entsperren'; f.reset(); toast('Falsches Passwort.'); }
+  },
+  async newPw(v, f) {
+    if (v.pw !== v.pw2) return toast('Die Passwörter stimmen nicht überein.');
+    f.querySelector('button').disabled = true;
+    await setPassword(v.pw, legacy() || fresh()); render();
+  },
+  async changePw(v, f) {
+    if (v.pw !== v.pw2) return toast('Die neuen Passwörter stimmen nicht überein.');
+    try { await unseal(v.old); } catch { return toast('Aktuelles Passwort ist falsch.'); }
+    await saving; await setPassword(v.pw, S); f.reset(); toast('Passwort geändert.');
+  },
+  name(v) { S.name = v.name.trim(); save(); go('#heute'); }
 };
 
 // ---------- Rendering ----------
@@ -448,13 +529,14 @@ let cur = '', tick = 0, wake = null, day = today(), reloaded = false;
 function render() {
   clearInterval(tick); wake?.release().catch(() => {}); wake = null;
   let r = location.hash.slice(1) || 'heute';
-  if (!S.setup) r = 'start'; else if (!views[r]) r = 'heute';
+  if (!key) r = envelope() ? 'lock' : 'newpw';
+  else if (!S.setup) r = 'start'; else if (!S.name) r = 'name'; else if (!views[r]) r = 'heute';
   if (r === 'sos' && cur !== 'sos') sosS = { step: 'rate' };
   const changed = r !== cur || r === 'sos'; cur = r; day = today();
-  document.body.classList.toggle('nonav', r === 'start');
+  document.body.classList.toggle('nonav', !views[r]);
   const v = $('#view');
   v.classList.toggle('enter', changed);
-  v.innerHTML = (r === 'start' ? start : views[r])();
+  v.innerHTML = ({ start, lock: lockView, newpw: newPwView, name: nameView }[r] || views[r])();
   for (const el of v.querySelectorAll('[data-h]')) el.style.setProperty('--h', el.dataset.h);
   requestAnimationFrame(() => { for (const b of v.querySelectorAll('[data-w]')) b.style.width = Math.max(2, Math.min(100, +b.dataset.w)) + '%'; });
   for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.tab === r);
@@ -508,7 +590,12 @@ document.addEventListener('change', e => {
   if (t.id === 'imp' && t.files[0]) t.files[0].text().then(restore);
 });
 addEventListener('hashchange', render);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && today() !== day) render(); });
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (key && Date.now() - hiddenAt > 120000) lock();
+  else if (key && today() !== day) render();
+});
 
 if ('serviceWorker' in navigator) {
   const had = !!navigator.serviceWorker.controller;
