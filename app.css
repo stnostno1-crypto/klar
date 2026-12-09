@@ -160,3 +160,7 @@ a.card.prog .chip{min-height:36px;padding:4px 14px;font-size:14px}
 .weeks .cur{color:var(--ink)}
 .cue{font-size:22px;min-height:5.5em}
 .qa{margin-top:8px;padding-left:10px;border-left:2px solid rgba(52,211,153,.4)}
+a.note.block{display:block;color:var(--ink);text-decoration:none}
+.card .tiles{margin:0 0 6px}.card .tile b{font-size:26px}
+form.row input{flex:1}
+ol{padding-left:20px;margin:0 0 10px}

@@ -5,7 +5,12 @@
 const PROGRAM = {
   morningQ: 'Meine Absicht für heute, in einem Satz.',
   eveningQ: 'Drei Dinge, die heute gut waren, auch kleine.',
-  phases: [[1, 2, 'Ankommen'], [3, 6, 'Neu aufbauen'], [7, 12, 'Festigen']],
+  finalQ: '90 Tage. Schreib dir selbst ein paar Worte zum Abschluss.',
+  // Antworten auf diese Fragen erscheinen später im SOS – in deinen eigenen Worten.
+  sosPrompts: ['Was willst du dir heute sagen, wenn es hart wird?', 'Schreib deinen Standardsatz, um Nein zu sagen. Kurz und klar.',
+    'Formuliere einen Wenn-Dann-Plan für deinen stärksten Auslöser.', 'Was ist eine hilfreiche Antwort auf „Nur heute einmal“?',
+    'Welchen freundlichen Satz sagst du dir heute?', 'Was würde dein Zukunfts-Ich dir heute sagen?', 'Was ist dein Versprechen an dich selbst?'],
+  phases: [[1, 2, 'Ankommen'], [3, 6, 'Neu aufbauen'], [7, 12, 'Festigen'], [13, 13, 'Dranbleiben']],
   weeks: [
     {
       title: 'Ankommen',
@@ -377,7 +382,37 @@ const PROGRAM = {
         'Welche Übung willst du weiter regelmäßig machen?',
         'Wofür bist du auf diesem Weg dankbar?',
         'Was brauchst du, um auch die nächsten Monate stabil zu bleiben?',
-        '90 Tage. Schreib dir selbst ein paar Worte zum Abschluss.']
+        'Zwölf Wochen: Welche Veränderung an dir überrascht dich am meisten?']
+    },
+    {
+      title: 'Dranbleiben',
+      why: 'Nach einigen Monaten taucht oft der Gedanke auf, „kontrolliert“ wieder zu konsumieren. Wer abhängig war, rutscht dabei häufig schnell in alte Muster. Diese Woche schaut ehrlich auf diesen Gedanken, bevor er handelt.',
+      morning: { name: 'Den Gedanken surfen', steps: [
+        [20, 'Setz dich aufrecht hin und atme ruhig.'],
+        [45, 'Lass den Gedanken auftauchen: Vielleicht könnte ich ja ab und zu. Bemerke ihn nur.'],
+        [45, 'Wo im Körper zieht er? Welche Gefühle bringt er mit: Neugier, Sehnsucht, Langeweile?'],
+        [45, 'Spiel den Film zu Ende: das erste Mal, das zweite Mal, die Woche danach. Wie geht er realistisch weiter?'],
+        [30, 'Atme aus. Der Gedanke darf da sein. Entscheiden tust du, nicht er.']] },
+      evening: { name: 'Rückfall-Landkarte', steps: [
+        [30, 'Setz dich bequem hin. Du gehst gleich deine persönliche Landkarte durch.'],
+        [50, 'Frühe Warnzeichen: schlechter Schlaf, Rückzug, Gedanken wie „ich hab es im Griff“. Welche kennst du?'],
+        [50, 'Riskante Orte, Menschen und Zeiten. Welche davon tauchen gerade wieder auf?'],
+        [50, 'Deine Schutzfaktoren: Menschen, Routinen, Gründe. Welcher davon braucht gerade Pflege?'],
+        [40, 'Atme tief ein und aus. Du kennst den Weg jetzt besser als je zuvor.']] },
+      mq: ['Hast du schon mal gedacht, du könntest kontrolliert konsumieren? Was ist früher passiert, als du es versucht hast?',
+        'Was würdest du verlieren, wenn du wieder anfängst? Zähl konkret auf.',
+        'Welche deiner Routinen schützt dich am meisten? Wie hältst du sie diese Woche?',
+        'Woran merkst du, dass du dich zu sicher fühlst?',
+        'Welches neue Ziel gibt deinem Alltag gerade Richtung?',
+        'Wen kannst du diese Woche einweihen oder um Unterstützung bitten?',
+        'Was ist dein Versprechen an dich selbst?'],
+      eq: ['Welche Warnzeichen hast du heute bei dir bemerkt, wenn überhaupt?',
+        'Was hat dich heute stabil gehalten?',
+        'Hat sich der Gedanke ans Wiederanfangen gemeldet? Was hast du ihm geantwortet?',
+        'Wofür bist du heute dankbar, das ohne Cannabis möglich war?',
+        'Was willst du in deinem Leben noch aufbauen?',
+        'Wie geht es deinem Schlaf, deinem Geld und deinen Beziehungen gerade?',
+        'Was nimmst du aus dieser Woche mit in die nächsten Monate?']
     }
   ],
   sources: [

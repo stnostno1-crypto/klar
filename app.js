@@ -29,7 +29,8 @@ const LINKS = [
   ['drugcom.de mit „Quit the Shit“', 'https://www.drugcom.de/', 'Infos und Ausstiegsprogramm, kostenlos und anonym'],
   ['Caritas Schuldnerberatung online', 'https://www.caritas.de/hilfeundberatung/onlineberatung/schuldnerberatung/', 'kostenlos und anonym']
 ];
-const XP = { day: 20, craving: 25, checkin: 5, plan: 10, reason: 5, check: 10, session: 15 };
+const XP = { day: 20, craving: 25, checkin: 5, plan: 10, reason: 5, check: 10, session: 15, paid: 20 };
+const CRAVE_CAP = 3; // XP für höchstens 3 besiegte Verlangen pro Tag
 
 // ---------- Helfer ----------
 const $ = s => document.querySelector(s);
@@ -59,14 +60,18 @@ const nm = (pre = ', ') => S?.name ? pre + esc(S.name) : '';
 // ---------- Daten ----------
 const fresh = () => ({
   v: V, setup: false, quitDate: today(), costPerDay: 0, goal: { label: '', amount: 0 },
-  name: '', voice: false, reasons: [], plans: [], contacts: [], entries: [], checklist: {}, lastBackup: null, seen: [],
+  name: '', speak: true, lockMin: 5, xpBest: 0, draft: null, reasons: [], plans: [], contacts: [], entries: [], checklist: {}, lastBackup: null, seen: [],
   distractions: ['10 Minuten rausgehen', 'Kalt duschen', 'Jemanden anrufen', 'Etwas essen oder trinken', 'Musik an und aufräumen']
 });
 const migrations = {}; // z. B. 1: d => ({ ...d, v: 2, neuesFeld: [] })
 function migrate(d) {
   if (!d || typeof d !== 'object' || !Array.isArray(d.entries) || !(d.v >= 1) || d.v > V) return null;
   while (d.v < V) d = migrations[d.v](d);
-  return { ...fresh(), ...d };
+  d = { ...fresh(), ...d };
+  const arrays = ['reasons', 'plans', 'contacts', 'entries', 'distractions', 'seen'];
+  const ok = arrays.every(k => Array.isArray(d[k])) && isDate(d.quitDate) && d.goal && typeof d.goal === 'object' && d.checklist && typeof d.checklist === 'object'
+    && d.entries.every(e => e && typeof e.type === 'string' && typeof e.at === 'string' && isDate(e.date));
+  return ok ? d : null;
 }
 // Daten liegen nur verschlüsselt vor (AES-GCM, Schlüssel per PBKDF2 aus deinem Passwort).
 // Das Passwort selbst wird nirgends gespeichert; ein falsches Passwort lässt die Entschlüsselung scheitern.
@@ -74,9 +79,9 @@ const EKEY = 'klar.enc', ITER = 600000, te = new TextEncoder(), td = new TextDec
 const b64 = buf => { const u = new Uint8Array(buf); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 const ub64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const envelope = () => { try { return JSON.parse(localStorage.getItem(EKEY)); } catch { return null; } };
-async function derive(pw, salt) {
+async function derive(pw, salt, iterations = ITER) {
   const base = await crypto.subtle.importKey('raw', te.encode(pw), 'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: ITER, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 async function seal(k, salt, json) {
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -84,9 +89,11 @@ async function seal(k, salt, json) {
   localStorage.setItem(EKEY, JSON.stringify({ v: 1, iter: ITER, salt: b64(salt), iv: b64(iv), ct: b64(ct) }));
 }
 async function unseal(pw, env = envelope()) {
-  const salt = ub64(env.salt), k = await derive(pw, salt);
+  const salt = ub64(env.salt), k = await derive(pw, salt, env.iter || ITER);
   const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: ub64(env.iv) }, k, ub64(env.ct)); // wirft bei falschem Passwort
-  return { k, salt, data: migrate(JSON.parse(td.decode(pt))) || fresh() };
+  const data = migrate(JSON.parse(td.decode(pt)));
+  if (!data) throw new Error('unreadable'); // nie still durch leere Daten ersetzen
+  return { k, salt, data };
 }
 let S = null, key = null, salt = null, saving = Promise.resolve();
 function save() {
@@ -100,7 +107,8 @@ async function setPassword(pw, data) {
   try { localStorage.removeItem(KEY); } catch {} // alte unverschlüsselte Version entfernen
 }
 function legacy() { try { return migrate(JSON.parse(localStorage.getItem(KEY))); } catch { return null; } }
-function lock() { key = null; salt = null; S = null; for (const o of document.querySelectorAll(".overlay")) o.remove(); render(); }
+let updateReady = false;
+function lock() { if (updateReady) return location.reload(); key = null; salt = null; S = null; for (const o of document.querySelectorAll('.overlay')) o.remove(); render(); }
 const byType = t => S.entries.filter(e => e.type === t);
 
 function stats() {
@@ -112,12 +120,16 @@ function stats() {
   const last = lapses.at(-1);
   const lastAt = lapseEntries.map(e => e.at).sort().at(-1);
   const since = lastAt ? new Date(lastAt).getTime() : local(start).getTime();
-  const cravings = byType('craving').length, checkins = byType('checkin').length;
+  const won = byType('craving').filter(e => e.after), checkins = byType('checkin').length; // nur zu Ende gebrachte SOS zählen
+  const perDay = {}; for (const e of won) perDay[e.date] = Math.min(CRAVE_CAP, (perDay[e.date] || 0) + 1);
   const sessions = new Set(byType('session').map(e => e.date + e.part)).size;
-  const xp = sessions * XP.session + free * XP.day + cravings * XP.craving + checkins * XP.checkin + S.plans.length * XP.plan
-    + Math.min(S.reasons.length, 5) * XP.reason + Object.values(S.checklist).filter(Boolean).length * XP.check;
+  const paidDays = new Set(byType('paid').map(e => e.date)).size, paid = byType('paid').reduce((n, e) => n + e.amount, 0);
+  const raw = sessions * XP.session + free * XP.day + Object.values(perDay).reduce((a, b) => a + b, 0) * XP.craving + checkins * XP.checkin
+    + S.plans.length * XP.plan + Math.min(S.reasons.length, 5) * XP.reason + Object.values(S.checklist).filter(Boolean).length * XP.check + paidDays * XP.paid;
+  const xp = Math.max(raw, S.xpBest || 0); // XP sinken nie: der Höchststand bleibt
+  if (xp > (S.xpBest || 0)) { S.xpBest = xp; save(); }
   const li = LEVELS.findLastIndex(([x]) => x <= xp);
-  return { t, start, elapsed, free, since, xp, li, cravings, checkins, lapsedToday: last === t,
+  return { t, start, elapsed, free, since, xp, li, cravings: won.length, checkins, paid, lapsedToday: last === t,
     streak: Math.max(0, days(last ? addDays(last, 1) : start, t)),
     recent: lapses.filter(d => days(d, t) < 14).length, toStart: days(t, start), saved: free * S.costPerDay };
 }
@@ -158,7 +170,7 @@ function heute() {
   const next = MILESTONES.find(([d]) => d > s.free) || [s.free + 365];
   const prevD = [...MILESTONES].reverse().find(([d]) => d <= s.free)?.[0] || 0;
   const [lx, lname] = LEVELS[s.li], nl = LEVELS[s.li + 1];
-  const needBackup = S.entries.length > 3 && (!S.lastBackup || days(S.lastBackup, s.t) > 14);
+  const needBackup = S.entries.length > 3 && (!S.lastBackup || days(S.lastBackup, s.t) >= 7);
   return `
   <div class="top"><div><h1>${greet()}</h1><div class="faint">${new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}</div></div>
     <span class="pill"><i></i>Level ${s.li + 1} · ${lname}</span></div>
@@ -180,9 +192,8 @@ function heute() {
     <div class="card tile mini">${ring((s.free - prevD) / (next[0] - prevD))}<div><b>${next[0] - s.free}</b><span>bis Tag ${next[0]}</span></div></div>
     <div class="card tile"><b>${s.checkins}</b><span>Check-ins</span></div>
   </div>
-  ${S.goal.amount > 0 ? `<div class="card"><div class="row"><b class="grow">${esc(S.goal.label || 'Sparziel')}</b><span class="mut">${eur(Math.min(s.saved, S.goal.amount))} / ${eur(S.goal.amount)}</span></div>
-    <div class="track"><div class="bar goldbar" data-w="${Math.min(100, s.saved / S.goal.amount * 100)}"></div></div>
-    <div class="faint">Überweise das Geld wirklich, dann wird es echt.</div></div>` : ''}
+  ${S.goal.amount > 0 ? goalCard(s) : ''}
+  ${new Date().getDay() === 0 ? '<a class="note block" href="#tagebuch"><b>Dein Wochenrückblick ist da.</b> Schau dir an, was diese Woche passiert ist →</a>' : ''}
   ${checkinCard(s.t)}
   <div class="note">${s.lapsedToday ? '<b>Heute war ein Ausrutscher.</b> Morgen ist wieder Tag 1 deiner nächsten Runde. Deine Tage, XP und deine Pflanze bleiben.' : `<b>Tag ${s.streak + 1} ohne Konsum.</b> ${withdrawal(s.streak)}`}</div>
   ${reasonsCard()}
@@ -195,6 +206,14 @@ function withdrawal(d) {
   if (d <= 13) return 'Die akuten Symptome klingen bei vielen jetzt ab. Schlaf und lebhafte Träume brauchen oft länger.';
   if (d <= 27) return 'Schlafprobleme und intensive Träume können noch Wochen dauern. Das ist normal und gehört zur Umstellung.';
   return 'Jetzt geht es weniger um Entzug und mehr um Gewohnheiten. Achte auf deine Auslöser und halte deine Wenn-Dann-Pläne aktuell.';
+}
+function goalCard(s) {
+  const ready = Math.max(0, Math.round(s.saved - s.paid));
+  return `<div class="card"><div class="row"><b class="grow">${esc(S.goal.label || 'Sparziel')}</b><span class="mut">${eur(Math.min(s.paid, S.goal.amount))} / ${eur(S.goal.amount)} überwiesen</span></div>
+    <div class="track"><div class="bar goldbar" data-w="${Math.min(100, s.paid / S.goal.amount * 100)}"></div></div>
+    ${ready > 0 ? `<p class="mut">${eur(ready)} nicht ausgegeben und bereit zum Überweisen.</p>` : '<p class="faint">Alles Gesparte ist schon überwiesen. Stark.</p>'}
+    <form data-f="paid" class="row"><input name="amount" inputmode="decimal" placeholder="Betrag in €" value="${ready || ''}" class="grow" aria-label="Überwiesener Betrag"><button class="pri">Überwiesen ✓</button></form>
+    <p class="faint">Echte Überweisungen zählen: +${XP.paid} XP pro Tag mit Überweisung.</p></div>`;
 }
 const reasonsCard = () => S.reasons.length ? `<div class="card"><h2>Warum ich aufhöre</h2><ul>${S.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>` : '';
 
@@ -215,7 +234,12 @@ function checkinCard(t) {
 // SOS: geführter Ablauf
 let sosS = { step: 'rate' };
 const scale = a => `<div class="scale">${Array.from({ length: 10 }, (_, i) => `<button class="chip" data-a="${a}" data-n="${i + 1}" data-h="${hue(i, 10)}">${i + 1}</button>`).join('')}</div>`;
-const lapseLink = '<p class="center pad"><a href="#ausrutscher">Ich habe konsumiert</a></p>';
+const lapseLink = '<p class="center pad"><a href="#ausrutscher" data-a="soslapse">Ich habe konsumiert</a></p>';
+// Deine eigenen Antworten aus dem Programm, die im SOS helfen (neueste zuerst, höchstens 4)
+function ownWords() {
+  const set = new Set(PROGRAM.sosPrompts);
+  return byType('session').flatMap(e => (e.answers || []).filter(x => set.has(x.q) && x.a)).map(x => x.a).reverse().slice(0, 4);
+}
 function sos() {
   const st = sosS.step;
   if (st === 'rate') return `<h1>Du schaffst das${nm()}.</h1><p class="mut">Wie stark ist das Verlangen gerade? Ein Tipp genügt.</p>${scale('before')}
@@ -261,6 +285,22 @@ function ausrutscher() {
   </form>`;
 }
 
+function weekReview() {
+  const t = today(), from = addDays(t, -6), inWeek = e => e.date >= from && e.date <= t;
+  const lapseDays = new Set(byType('lapse').filter(inWeek).map(e => e.date)).size;
+  const span = Math.min(7, Math.max(0, days(S.quitDate, t) + 1));
+  const won = byType('craving').filter(e => inWeek(e) && e.after);
+  const avg = k => won.length ? (won.reduce((n, e) => n + e[k], 0) / won.length).toFixed(1).replace('.', ',') : '–';
+  const trig = {}; for (const e of S.entries) if (inWeek(e) && e.trigger) trig[e.trigger] = (trig[e.trigger] || 0) + 1;
+  const top = Object.entries(trig).sort((a, b) => b[1] - a[1])[0];
+  const units = byType('session').filter(inWeek).length, paid = byType('paid').filter(inWeek).reduce((n, e) => n + e.amount, 0);
+  return `<div class="card"><h2>Letzte 7 Tage</h2><div class="tiles">
+    <div class="tile"><b class="gt">${Math.max(0, span - lapseDays)}/${span}</b><span>Tage konsumfrei</span></div>
+    <div class="tile"><b class="gt">${won.length}</b><span>Verlangen besiegt${won.length ? ` (Ø ${avg('before')} → ${avg('after')})` : ''}</span></div>
+    <div class="tile"><b>${units}</b><span>Programm-Einheiten</span></div>
+    <div class="tile"><b class="gold">${eur(paid)}</b><span>überwiesen</span></div></div>
+    ${top ? `<p class="mut">Häufigster Auslöser: <b>${esc(top[0])}</b>. Hast du dafür einen Wenn-Dann-Plan?</p>` : ''}</div>`;
+}
 function tagebuch() {
   const counts = {};
   for (const e of S.entries) if (e.trigger) counts[e.trigger] = (counts[e.trigger] || 0) + 1;
@@ -269,6 +309,7 @@ function tagebuch() {
   const avg = k => (rated.reduce((n, e) => n + e[k], 0) / rated.length).toFixed(1).replace('.', ',');
   const list = [...S.entries].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 200);
   return `<h1>Tagebuch</h1>
+  ${weekReview()}
   ${rated.length ? `<div class="card center"><div class="faint">SOS senkt dein Verlangen im Schnitt</div><div class="win gt">${avg('before')} → ${avg('after')}</div></div>` : ''}
   ${top.length ? `<div class="card"><h2>Deine häufigsten Auslöser</h2>${top.map(([t, n]) => `
     <div class="row"><span class="grow">${esc(t)}</span><b>${n}</b></div><div class="track"><div class="bar" data-w="${n / top[0][1] * 100}"></div></div>`).join('')}
@@ -277,14 +318,14 @@ function tagebuch() {
   <details class="card"><summary>Verlangen nachtragen</summary>
     <form data-f="craving"><label>Stärke</label>${radios('before', Array.from({ length: 10 }, (_, i) => String(i + 1)))}
     <label>Auslöser</label>${radios('trigger', TRIGGERS, 0)}
-    <label for="cn">Notiz</label><textarea id="cn" name="note"></textarea><p></p><button class="pri full">Speichern · +${XP.craving} XP</button></form>
+    <label for="cn">Notiz</label><textarea id="cn" name="note"></textarea><p class="faint">XP gibt es für Verlangen, die du mit SOS durchstehst.</p><button class="pri full">Speichern</button></form>
   </details>
   ${list.length ? `<ul class="list card">${list.map(item).join('')}</ul>` : '<p class="mut pad">Noch keine Einträge. Sie entstehen beim Check-in, bei SOS und bei Ausrutschern.</p>'}`;
 }
 function item(e) {
-  const tag = { craving: ['Verlangen', ''], checkin: ['Check-in', 'check'], lapse: ['Ausrutscher', 'lapse'], session: [e.part === 'morning' ? 'Morgen' : 'Abend', 'check'] }[e.type];
+  const tag = { craving: ['Verlangen', ''], checkin: ['Check-in', 'check'], lapse: ['Ausrutscher', 'lapse'], session: [e.part === 'morning' ? 'Morgen' : 'Abend', 'check'], paid: ['Überwiesen', ''] }[e.type];
   const main = e.type === 'craving' ? `${e.before}${e.after ? ' → ' + e.after : ''} von 10`
-    : e.type === 'checkin' ? `Stimmung ${MOOD[e.mood - 1]}, Verlangen ${CRAVE[e.craving - 1]}` : e.type === 'session' ? `${e.name} · Tag ${e.day}` : '';
+    : e.type === 'checkin' ? `Stimmung ${MOOD[e.mood - 1]}, Verlangen ${CRAVE[e.craving - 1]}` : e.type === 'session' ? `${e.name} · Tag ${e.day}` : e.type === 'paid' ? eur(e.amount) : '';
   return `<li><div class="grow"><div class="row"><span class="tag ${tag[1]}">${tag[0]}</span><span class="faint">${fmtAt(e.at)}</span></div>
     <div>${esc(main)}${e.trigger ? ` · ${esc(e.trigger)}` : ''}</div>
     ${e.note ? `<div class="mut">${esc(e.note)}</div>` : ''}${e.plan24 ? `<div class="mut">Plan: ${esc(e.plan24)}</div>` : ''}${(e.answers || []).filter(x => x.a).map(x => `<div class="qa"><div class="faint">${esc(x.q)}</div>${esc(x.a)}</div>`).join('')}</div>
@@ -339,16 +380,24 @@ function ich() {
     <label for="sc">Ausgaben pro Tag vorher (€)</label><input id="sc" name="costPerDay" inputmode="decimal" value="${String(S.costPerDay).replace('.', ',')}">
     <label for="sg">Sparziel, z. B. Schulden abbauen</label><input id="sg" name="goalLabel" value="${esc(S.goal.label)}" placeholder="z. B. Ratenkredit">
     <label for="sa">Betrag (€)</label><input id="sa" name="goalAmount" inputmode="decimal" value="${S.goal.amount || ''}">
+    <label>Automatisch sperren nach</label>${radios('lockMin', ['2 Min', '5 Min', '15 Min', '60 Min'], 0).replace(/value="(\d)"/g, (m, i) => `value="${[2, 5, 15, 60][i]}"${[2, 5, 15, 60][i] === S.lockMin ? ' checked' : ''}`)}
     <p></p><button class="pri full">Speichern</button></form>
   <div class="card"><h2>Backup</h2>
     <p class="mut">Deine Daten liegen nur auf diesem Gerät. Löschst du die App vom Home-Bildschirm, sind sie weg. Letztes Backup: ${S.lastBackup ? fmtDay(S.lastBackup) : 'noch keins'}.</p>
-    <p class="faint">Die Backup-Datei ist nicht verschlüsselt. Bewahre sie privat auf, z. B. in einem gesperrten Notizen-Ordner.</p>
+    <p class="faint">Das Backup ist mit deinem aktuellen Passwort verschlüsselt. Zum Wiederherstellen brauchst du das Passwort, das beim Sichern galt.</p>
     <button class="pri full" data-a="export">Backup sichern</button>
     <textarea id="exp" readonly hidden></textarea>
     ${importUi()}
+    ${localStorage.getItem(PREV) ? '<p></p><button class="full" data-a="undoRestore" data-confirm="Aktuelle Daten verwerfen? Nochmal tippen">Letzte Wiederherstellung rückgängig</button>' : ''}
   </div>
-  <form class="card" data-f="changePw"><h2>Passwort</h2>
-    <p class="mut">Deine Daten sind mit deinem Passwort verschlüsselt. Die App sperrt sich bei jedem Start und nach 2 Minuten im Hintergrund.</p>
+  <div class="card"><h2>Erinnerungen</h2>
+    <p class="mut">Ohne Server kann Klar keine Mitteilungen schicken. Das iPhone übernimmt das zuverlässig:</p>
+    <ol><li>Öffne die App <b>Erinnerungen</b> und lege „Klar: Morgen-Einheit“ an.</li>
+    <li>Tippe auf ⓘ → Datum und Uhrzeit, z. B. 07:30 → Wiederholen: <b>Täglich</b>.</li>
+    <li>Dasselbe für „Klar: Abend-Einheit“, z. B. 21:30.</li></ol>
+    <p class="faint">Noch direkter: In der App <b>Kurzbefehle</b> unter Automation → Neue Automation → Tageszeit → „App öffnen“ → Klar wählen, falls Klar dort in der Liste steht.</p></div>
+  <form class="card" data-f="changePw"><input type="text" name="u" value="Klar" autocomplete="username" class="haptic" tabindex="-1" aria-hidden="true"><h2>Passwort</h2>
+    <p class="mut">Deine Daten sind mit deinem Passwort verschlüsselt. Die App sperrt sich bei jedem Start und nach der eingestellten Zeit im Hintergrund. Tipp: Lass das iPhone das Passwort im Schlüsselbund sichern, dann entsperrst du mit Face ID.</p>
     <label for="op">Aktuelles Passwort</label><input type="password" id="op" name="old" autocomplete="current-password" required>
     <label for="np">Neues Passwort</label><input type="password" id="np" name="pw" autocomplete="new-password" minlength="8" required>
     <label for="np2">Neues Passwort wiederholen</label><input type="password" id="np2" name="pw2" autocomplete="new-password" minlength="8" required>
@@ -357,7 +406,8 @@ function ich() {
     <button class="full danger" data-a="wipe" data-confirm="Wirklich alles löschen? Nochmal tippen">Alle Daten löschen</button></div>
   <p class="faint center pad">Klar · keine Daten verlassen dein Gerät.</p>`;
 }
-const importUi = () => `<label for="imp">Backup wiederherstellen (ersetzt die aktuellen Daten)</label><input type="file" id="imp" accept=".json,application/json,text/plain">
+const importUi = () => restorePending ? `<form data-f="restorePw"><label for="rpw">Passwort des Backups</label><input type="password" id="rpw" name="pw" autocomplete="current-password" required><p></p><button class="pri full">Backup entschlüsseln</button></form>`
+  : `<label for="imp">Backup wiederherstellen (ersetzt die aktuellen Daten, eine Sicherheitskopie bleibt)</label><input type="file" id="imp" accept=".json,application/json,text/plain">
   <details><summary>Oder Backup-Text einfügen</summary><form data-f="importText"><textarea name="json" required></textarea><p></p><button class="full">Wiederherstellen</button></form></details>`;
 
 function start() {
@@ -379,7 +429,7 @@ function start() {
 function lockView() {
   return `<div class="card hero"><div class="lockorb" aria-hidden="true"></div><h1 class="gt">Willkommen zurück</h1>
     <p class="mut">Klar ist gesperrt.</p></div>
-  <form class="card" data-f="unlock"><label for="upw">Passwort</label><input type="password" id="upw" name="pw" autocomplete="current-password" required>
+  <form class="card" data-f="unlock"><input type="text" name="u" value="Klar" autocomplete="username" class="haptic" tabindex="-1" aria-hidden="true"><label for="upw">Passwort</label><input type="password" id="upw" name="pw" autocomplete="current-password" required>
     <p></p><button class="pri full">Entsperren</button></form>
   <details class="card"><summary>Passwort vergessen?</summary>
     <p class="mut">Ohne Passwort lassen sich deine Daten nicht entschlüsseln, auch nicht von mir. Du kannst die App zurücksetzen und danach dein letztes Backup wiederherstellen.</p>
@@ -390,7 +440,7 @@ function newPwView() {
   return `<div class="card hero"><div class="lockorb" aria-hidden="true"></div><h1 class="gt">${old ? 'Schütze deine Daten' : 'Willkommen bei Klar'}</h1>
     <p class="mut">Leg ein Passwort fest. Damit wird alles auf diesem Gerät verschlüsselt, und die App fragt bei jedem Öffnen danach.</p></div>
   ${!old && !standalone() ? `<div class="banner">Zuerst auf den Home-Bildschirm: Teilen-Symbol → „Zum Home-Bildschirm“. Dann die App von dort öffnen und hier einrichten. Safari-Tab und App speichern getrennt.</div>` : ''}
-  <form class="card" data-f="newPw">
+  <form class="card" data-f="newPw"><input type="text" name="u" value="Klar" autocomplete="username" class="haptic" tabindex="-1" aria-hidden="true">
     <label for="pw1">Passwort (mindestens 8 Zeichen)</label><input type="password" id="pw1" name="pw" autocomplete="new-password" minlength="8" required>
     <label for="pw2">Passwort wiederholen</label><input type="password" id="pw2" name="pw2" autocomplete="new-password" minlength="8" required>
     <p class="faint">Wichtig: Vergisst du das Passwort, sind die Daten weg. Mach regelmäßig ein Backup. Das iPhone kann das Passwort im Schlüsselbund speichern.</p>
@@ -403,22 +453,37 @@ function nameView() {
 
 // ---------- 90-Tage-Programm ----------
 const progDay = () => Math.max(1, days(S.quitDate, today()) + 1); // folgt dem Startdatum, Ausrutscher setzen nichts zurück
-const weekOf = day => { const w = Math.ceil(day / 7); return w <= 12 ? w : 3 + ((w - 13) % 10); };
+// Tag → [Woche, Fragen-Index]. Tag 85–90 bleiben in Woche 12, danach: Woche 13 („Dranbleiben“), dann Wochen 3–12 im Wechsel.
+function slot(day) {
+  if (day <= 84) return [Math.ceil(day / 7), (day - 1) % 7];
+  if (day <= 90) return [12, day - 85];
+  const c = Math.floor((day - 91) / 7) % 11; return [c === 0 ? 13 : c + 2, (day - 91) % 7];
+}
+const weekOf = day => slot(day)[0];
 const phaseOf = w => PROGRAM.phases.find(([a, b]) => w >= a && w <= b)[2];
 const doneToday = part => byType('session').some(e => e.date === today() && e.part === part);
 const mins = pr => Math.round(pr.steps.reduce((n, [x]) => n + x, 0) / 60) + 2;
 const PC = 2 * Math.PI * 128;
 let prog = null, ac = null;
-function buildSession(part) {
-  const day = progDay(), w = weekOf(day), wk = PROGRAM.weeks[w - 1], pr = wk[part], d = (day - 1) % 7;
-  return { part, day, w, name: pr.name, i: 0, left: 0, paused: false, spoken: false, answers: {},
-    steps: [{ k: 'intro' }, ...pr.steps.map(([sec, cue]) => ({ k: 't', sec, cue })),
-      { k: 'q', q: (part === 'morning' ? wk.mq : wk.eq)[d] }, { k: 'q', q: part === 'morning' ? PROGRAM.morningQ : PROGRAM.eveningQ }, { k: 'done' }] };
+function buildSession(part, short = false) {
+  const day = progDay(), [w, d] = slot(day), wk = PROGRAM.weeks[w - 1], pr = wk[part];
+  const total = pr.steps.reduce((n, [x]) => n + x, 0), f = short ? Math.min(1, 150 / total) : 1;
+  const q = day === 90 && part === 'evening' ? PROGRAM.finalQ : (part === 'morning' ? wk.mq : wk.eq)[d];
+  const draft = S.draft?.date === today() && S.draft.part === part ? S.draft.answers : {};
+  return { part, day, w, short, name: pr.name, i: 0, left: 0, paused: false, spoken: false, answers: { ...draft },
+    steps: [{ k: 'intro' }, ...pr.steps.map(([sec, cue]) => ({ k: 't', sec: Math.max(10, Math.round(sec * f)), cue })),
+      { k: 'q', q }, ...(short ? [] : [{ k: 'q', q: part === 'morning' ? PROGRAM.morningQ : PROGRAM.eveningQ }]), { k: 'done' }] };
+}
+const intention = () => byType('session').filter(e => e.date === today() && e.part === 'morning').flatMap(e => e.answers).find(x => x.q === PROGRAM.morningQ && x.a)?.a;
+let draftT = 0;
+function keepDraft(v) {
+  prog.answers[prog.i] = v;
+  clearTimeout(draftT); draftT = setTimeout(() => { if (!prog || !S) return; S.draft = { date: today(), part: prog.part, answers: prog.answers }; save(); }, 700);
 }
 function progCard() {
   const day = progDay(), w = weekOf(day), wk = PROGRAM.weeks[w - 1], m = doneToday('morning'), e = doneToday('evening');
   const open = new Date().getHours() >= 16 ? !e : !m;
-  return `<a class="card prog" href="#programm"><div class="faint">Dein Programm · Tag ${Math.min(day, 90)} von 90</div>
+  return `<a class="card prog" href="#programm"><div class="faint">Dein Programm · ${day > 90 ? `Tag ${day}` : `Tag ${day} von 90`}</div>
     <h2>Woche ${w}: ${esc(wk.title)}</h2>
     <div class="row"><span class="chip ${m ? 'on' : ''}">Morgen${m ? ' ✓' : ''}</span><span class="chip ${e ? 'on' : ''}">Abend${e ? ' ✓' : ''}</span><span class="grow"></span>${open ? '<b class="gt">Jetzt starten →</b>' : ''}</div></a>`;
 }
@@ -427,42 +492,44 @@ function programm() {
   const day = progDay(), w = weekOf(day), wk = PROGRAM.weeks[w - 1];
   const card = (part, label) => { const pr = wk[part], done = doneToday(part);
     return `<div class="card"><div class="row"><div class="grow"><div class="faint">${label} · ca. ${mins(pr)} Min</div><h2>${esc(pr.name)}</h2></div>${done ? '<span class="tag">erledigt</span>' : ''}</div>
-      <button class="${done ? '' : 'pri '}full" data-a="pstart" data-p="${part}">${done ? 'Noch einmal' : 'Starten'} · +${XP.session} XP</button></div>`; };
+      <div class="row"><button class="${done ? '' : 'pri '}grow" data-a="pstart" data-p="${part}">${done ? 'Noch einmal' : 'Starten'} · +${XP.session} XP</button><button data-a="pstart" data-p="${part}" data-short="1">Kurz · 3 Min</button></div></div>`; };
   return `<h1>Dein Programm${nm()}</h1>
-  <div class="card"><div class="row"><b class="grow">Tag ${Math.min(day, 90)} von 90</b><span class="pill"><i></i>${phaseOf(w)}</span></div>
+  <div class="card"><div class="row"><b class="grow">${day > 90 ? `Tag ${day} · Vertiefung` : `Tag ${day} von 90`}</b><span class="pill"><i></i>${phaseOf(w)}</span></div>
     <div class="track"><div class="bar" data-w="${Math.min(100, day / 90 * 100)}"></div></div>
     <h2>Woche ${w}: ${esc(wk.title)}</h2><p class="mut">${esc(wk.why)}</p></div>
-  ${day > 90 ? '<div class="note"><b>90 Tage geschafft.</b> Das Programm läuft als Vertiefung weiter und wiederholt die Wochen 3 bis 12.</div>' : ''}
+  ${day > 90 ? '<div class="note"><b>90 Tage geschafft.</b> Das Programm läuft als Vertiefung weiter: zuerst „Dranbleiben“, dann wiederholen sich die Wochen 3 bis 12.</div>' : ''}
   ${card('morning', 'Morgen')}${card('evening', 'Abend')}
   <p class="faint pad">Verpasst? Kein Problem. Das Programm folgt deinem Startdatum, nicht deiner Serie. Mach einfach mit der heutigen Einheit weiter.</p>
-  <div class="card"><h2>Die 12 Wochen</h2><ul class="list weeks">${PROGRAM.weeks.map((x, i) => `<li class="${i + 1 === w ? 'cur' : i + 1 < w ? 'past' : ''}"><span class="wn">${i + 1}</span><span class="grow">${esc(x.title)}<br><span class="faint">${esc(x.morning.name)} · ${esc(x.evening.name)}</span></span></li>`).join('')}</ul></div>
+  <div class="card"><h2>Die 12 Wochen</h2><ul class="list weeks">${PROGRAM.weeks.slice(0, 12).map((x, i) => `<li class="${i + 1 === w ? 'cur' : i + 1 < w ? 'past' : ''}"><span class="wn">${i + 1}</span><span class="grow">${esc(x.title)}<br><span class="faint">${esc(x.morning.name)} · ${esc(x.evening.name)}</span></span></li>`).join('')}</ul></div>
   <details class="card"><summary>Worauf das Programm beruht</summary>
     <p class="mut">Achtsamkeitsbasierte Rückfallprävention (MBRP), kognitive Verhaltenstherapie und Motivationsarbeit, wie sie Cochrane und das deutsche CANDIS-Programm für Cannabis empfehlen, ergänzt um ACT, Selbstmitgefühl, Verhaltensaktivierung und Schlaftraining.</p>
     ${PROGRAM.sources.map(([t, u]) => `<p><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a></p>`).join('')}</details>`;
 }
 function player() {
   const p = prog, st = p.steps[p.i], n = p.steps.length;
-  const head = `<div class="row mb"><button class="link" data-a="pexit">${st.k === 'done' ? '' : 'Beenden'}</button><div class="grow"><div class="xp"><div class="bar" data-w="${p.i / (n - 1) * 100}"></div></div></div><button class="link" data-a="pvoice">${S.voice ? 'Vorlesen an' : 'Vorlesen aus'}</button></div>`;
+  const head = `<div class="row mb"><button class="link" data-a="pexit">${st.k === 'done' ? '' : 'Beenden'}</button><div class="grow"><div class="xp"><div class="bar" data-w="${p.i / (n - 1) * 100}"></div></div></div><button class="link" data-a="pvoice">${S.speak ? 'Vorlesen an' : 'Vorlesen aus'}</button></div>`;
+  const it = p.part === 'evening' && intention();
   if (st.k === 'intro') return head + `<div class="faint">Tag ${p.day} · Woche ${p.w} · ${p.part === 'morning' ? 'Morgen' : 'Abend'}</div><h1>${esc(p.name)}</h1>
-    <p class="mut">${esc(PROGRAM.weeks[p.w - 1].why)}</p><p class="mut">Die Anleitung läuft von selbst weiter, ein sanfter Gong markiert jeden Schritt. Mit „Vorlesen an“ spricht Klar die Anleitung.</p>
+    ${it ? `<div class="note"><span class="faint">Deine Absicht heute Morgen</span><br>${esc(it)}</div>` : ''}<p class="mut">${esc(PROGRAM.weeks[p.w - 1].why)}</p><p class="mut">Die Anleitung läuft von selbst weiter und wird vorgelesen, ein sanfter Gong markiert jeden Schritt. So kannst du die Augen schließen.${p.short ? ' Kurzversion: etwa 3 Minuten, eine Frage.' : ''}</p>
     <button class="pri full" data-a="pnext">Los geht's</button>`;
   if (st.k === 't') return head + `<div class="orbwrap"><svg viewBox="0 0 270 270" aria-hidden="true"><circle class="bg" cx="135" cy="135" r="128"/><circle class="fg" id="prog" cx="135" cy="135" r="128" stroke-dasharray="${PC.toFixed(1)}" stroke-dashoffset="0" transform="rotate(-90 135 135)"/></svg><div class="orb"></div><div class="phase" id="pl"></div></div>
     <p class="reason cue">${esc(st.cue)}</p>
     <div class="row"><button class="grow" data-a="ppause" id="pp">${p.paused ? 'Weiter' : 'Pause'}</button><button class="grow" data-a="pnext">Überspringen</button></div>`;
   if (st.k === 'q') return head + `<form data-f="panswer"><div class="faint">Tagebuch</div><h1>${esc(st.q)}</h1>
-    <textarea name="a" rows="6" placeholder="Schreib, was kommt.">${esc(p.answers[p.i] || '')}</textarea>
-    <p class="faint">Optional. Wird verschlüsselt in deinem Tagebuch gespeichert.</p><button class="pri full">Weiter</button></form>`;
+    <textarea name="a" rows="6" placeholder="Schreib, was kommt." data-draft="1">${esc(p.answers[p.i] || '')}</textarea>
+    <p class="faint">Optional. Wird sofort verschlüsselt zwischengespeichert und landet am Ende in deinem Tagebuch.</p><button class="pri full">Weiter</button></form>`;
   return `<div class="win gt">+${XP.session} XP</div><h1 class="center">Stark${nm()}. ${p.part === 'morning' ? 'Dein Tag kann kommen.' : 'Gute Nacht.'}</h1>
     <p class="mut center">Einheit ${esc(p.name)} geschafft. Deine Antworten findest du im Tagebuch.</p><a class="btn pri full" href="#heute" data-a="pexit">Fertig</a>`;
 }
 function say(text) {
-  if (!S.voice || !window.speechSynthesis) return;
+  if (!S.speak || !window.speechSynthesis) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text), v = speechSynthesis.getVoices().find(x => x.lang.startsWith('de'));
   u.lang = 'de-DE'; u.rate = 0.92; if (v) u.voice = v; speechSynthesis.speak(u);
 }
 function chime() {
   try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback'; // Gong auch im Stumm-Modus (iOS)
     ac ||= new (window.AudioContext || window.webkitAudioContext)();
     const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
     o.type = 'sine'; o.frequency.setValueAtTime(528, t);
@@ -476,7 +543,7 @@ function advance() {
     const p = prog;
     S.entries.push({ id: uid(), type: 'session', at: nowIso(), date: today(), part: p.part, day: p.day, w: p.w, name: p.name,
       answers: p.steps.map((x, i) => x.k === 'q' ? { q: x.q, a: (p.answers[i] || '').trim() } : null).filter(Boolean) });
-    save(); render(); confetti(); chime(); return;
+    clearTimeout(draftT); S.draft = null; save(); render(); confetti(); chime(); return;
   }
   render();
 }
@@ -545,13 +612,16 @@ const actions = {
   close(d, el) { el.closest('.overlay').remove(); celebrate(); },
   wipe() { try { localStorage.removeItem(KEY); localStorage.removeItem(EKEY); } catch {} key = null; salt = null; S = null; go('#heute'); },
   lock() { lock(); },
-  pstart(d) { prog = buildSession(d.p); chime(); go('#programm'); },
+  pstart(d) { prog = buildSession(d.p, !!d.short); chime(); go('#programm'); },
+  soslapse() { S.entries = S.entries.filter(e => !(e.id === sosS.id && !e.after)); save(); sosS = { step: 'rate' }; go('#ausrutscher'); },
+  undoRestore() { const p = localStorage.getItem(PREV); if (!p) return; localStorage.setItem(EKEY, p); localStorage.removeItem(PREV); toast('Vorherige Daten zurückgeholt. Bitte entsperren.'); lock(); },
   pnext() { advance(); },
   pexit(d, el) { window.speechSynthesis?.cancel(); prog = null; const h = el.getAttribute('href'); if (h) go(h); else render(); },
   ppause(d, el) { prog.paused = !prog.paused; el.textContent = prog.paused ? 'Weiter' : 'Pause'; if (prog.paused) window.speechSynthesis?.cancel(); },
-  pvoice() { S.voice = !S.voice; save(); if (!S.voice) window.speechSynthesis?.cancel(); else if (prog) prog.spoken = false; render(); },
+  pvoice() { S.speak = !S.speak; save(); if (!S.speak) window.speechSynthesis?.cancel(); else if (prog) prog.spoken = false; render(); },
   export() {
-    const json = JSON.stringify(S), name = `klar-backup-${today()}.json`;
+    // Das Backup ist der bereits verschlüsselte Datensatz (synchron verfügbar, damit Teilen im Tipp bleibt).
+    const json = JSON.stringify({ klar: 'backup', ...envelope() }), name = `klar-backup-${today()}.json`;
     let file = null; try { file = new File([json], name, { type: 'application/json' }); } catch {}
     if (file && navigator.canShare?.({ files: [file] })) {
       navigator.share({ files: [file] }).then(() => backedUp(true), err => { if (err.name !== 'AbortError') copyFallback(json); });
@@ -565,10 +635,18 @@ function copyFallback(json) {
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(json).then(() => { toast('Backup kopiert. In Notizen oder Dateien einfügen.'); backedUp(false); }, manual);
   else manual();
 }
+const PREV = 'klar.enc.prev';
+let restorePending = null;
 function restore(text) {
-  let d = null; try { d = migrate(JSON.parse(text)); } catch {}
+  let o = null; try { o = JSON.parse(text); } catch {}
+  if (o?.ct && o.salt && o.iv) { restorePending = o; render(); return toast('Gib das Passwort ein, das beim Sichern galt.'); }
+  const d = o && migrate(o);
   if (!d) return toast('Das ist kein gültiges Klar-Backup.');
-  S = d; save(); toast('Backup wiederhergestellt.'); go('#heute');
+  applyRestore(d);
+}
+function applyRestore(d) {
+  const cur = localStorage.getItem(EKEY); if (cur && S?.setup) localStorage.setItem(PREV, cur); // Sicherheitskopie
+  restorePending = null; S = d; save(); toast('Backup wiederhergestellt.'); go('#heute');
 }
 const forms = {
   checkin(v) {
@@ -594,7 +672,7 @@ const forms = {
     save(); if (k === 'plans') toast(`+${XP.plan} XP · Plan gespeichert`); render();
   },
   settings(v) {
-    S.name = v.name.trim();
+    S.name = v.name.trim(); if (v.lockMin) S.lockMin = +v.lockMin;
     if (isDate(v.quitDate)) S.quitDate = v.quitDate;
     S.costPerDay = num(v.costPerDay); S.goal = { label: v.goalLabel.trim(), amount: num(v.goalAmount) };
     save(); toast('Gespeichert.'); render();
@@ -608,10 +686,21 @@ const forms = {
   },
   importText(v) { restore(v.json); },
   panswer(v) { prog.answers[prog.i] = v.a; advance(); },
+  async restorePw(v, f) {
+    f.querySelector('button').disabled = true;
+    try { applyRestore((await unseal(v.pw, restorePending)).data); }
+    catch { f.querySelector('button').disabled = false; f.reset(); toast('Falsches Passwort für dieses Backup.'); }
+  },
+  paid(v) {
+    const amount = num(v.amount); if (!amount) return toast('Bitte einen Betrag eingeben.');
+    const first = !byType('paid').some(e => e.date === today());
+    S.entries.push({ id: uid(), type: 'paid', at: nowIso(), date: today(), amount }); save();
+    toast(`${eur(amount)} überwiesen${first ? ` · +${XP.paid} XP` : ''}. Echt stark.`); confetti(); render();
+  },
   async unlock(v, f) {
     const b = f.querySelector('button'); b.disabled = true; b.textContent = 'Entsperre …';
     try { const o = await unseal(v.pw); key = o.k; salt = o.salt; S = o.data; haptic(); render(); }
-    catch { b.disabled = false; b.textContent = 'Entsperren'; f.reset(); toast('Falsches Passwort.'); }
+    catch (e) { b.disabled = false; b.textContent = 'Entsperren'; f.reset(); toast(e.message === 'unreadable' ? 'Daten nicht lesbar. Bitte App aktualisieren oder Backup einspielen.' : 'Falsches Passwort.'); }
   },
   async newPw(v, f) {
     if (v.pw !== v.pw2) return toast('Die Passwörter stimmen nicht überein.');
@@ -621,7 +710,8 @@ const forms = {
   async changePw(v, f) {
     if (v.pw !== v.pw2) return toast('Die neuen Passwörter stimmen nicht überein.');
     try { await unseal(v.old); } catch { return toast('Aktuelles Passwort ist falsch.'); }
-    await saving; await setPassword(v.pw, S); f.reset(); toast('Passwort geändert.');
+    const data = S; key = null; // keine Speicherungen mit dem alten Schlüssel mehr, während der neue entsteht
+    await saving; await setPassword(v.pw, data); f.reset(); toast('Passwort geändert.');
   },
   name(v) { S.name = v.name.trim(); save(); go('#heute'); }
 };
@@ -634,7 +724,7 @@ function render() {
   let r = location.hash.slice(1) || 'heute';
   if (!key) r = envelope() ? 'lock' : 'newpw';
   else if (!S.setup) r = 'start'; else if (!S.name) r = 'name'; else if (!views[r]) r = 'heute';
-  if (r === 'sos' && cur !== 'sos') sosS = { step: 'rate' };
+  if (r === 'sos' && cur !== 'sos' && cur !== 'lock') sosS = { step: 'rate' }; // nach dem Entsperren geht SOS dort weiter, wo du warst
   if (r !== 'programm' && prog) { prog.paused = true; window.speechSynthesis?.cancel(); }
   const changed = r !== cur || r === 'sos' || r === 'programm'; cur = r; day = today();
   document.body.classList.toggle('nonav', !views[r]);
@@ -658,7 +748,7 @@ function live() {
   upd(); tick = setInterval(upd, 1000);
 }
 function breathe() {
-  const lines = [...S.reasons, 'Verlangen kommt in Wellen und geht wieder.', 'Du musst jetzt nichts entscheiden.'];
+  const lines = [...S.reasons, ...ownWords(), 'Verlangen kommt in Wellen und geht wieder.', 'Du musst jetzt nichts entscheiden.'];
   sosS.t0 ||= Date.now();
   const upd = () => {
     const s = Math.floor((Date.now() - sosS.t0) / 1000), tm = $('#tm'); if (!tm) return;
@@ -688,9 +778,11 @@ document.addEventListener('submit', e => {
   const f = e.target, fn = forms[f.dataset.f]; if (!fn) return;
   e.preventDefault(); haptic(); fn(Object.fromEntries(new FormData(f)), f);
 });
+document.addEventListener('input', e => { if (e.target.dataset.draft && prog) keepDraft(e.target.value); });
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.type === 'radio') haptic();
+  if (t.dataset.draft && prog) keepDraft(t.value);
   if (t.dataset.ck) { S.checklist[t.dataset.ck] = t.checked; save(); haptic(); if (t.checked) toast(`+${XP.check} XP`); }
   if (t.id === 'imp' && t.files[0]) t.files[0].text().then(restore);
 });
@@ -698,14 +790,15 @@ addEventListener('hashchange', render);
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { hiddenAt = Date.now(); return; }
-  if (key && Date.now() - hiddenAt > 120000) lock();
+  if (key && Date.now() - hiddenAt > (S.lockMin || 5) * 60000) lock();
   else if (key && today() !== day) render();
 });
 
 if ('serviceWorker' in navigator) {
   const had = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.register('./sw.js').catch(() => {});
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
+  // Neue Version: nie mitten in der Nutzung neu laden. Gesperrt sofort, sonst beim nächsten Sperren.
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!had || reloaded) return; reloaded = true; if (!key) location.reload(); else updateReady = true; });
 }
 navigator.storage?.persist?.().catch(() => {});
 render();
