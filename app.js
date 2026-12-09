@@ -37,7 +37,8 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const today = () => ymd(new Date());
+const DAY_START_H = 4; // Der App-Tag beginnt um 4:00 Uhr: Was du um 0:30 Uhr machst, zählt noch zum Vortag.
+const today = () => ymd(new Date(Date.now() - DAY_START_H * 3600e3));
 const parts = s => s.split('-').map(Number);
 const utc = s => { const [y, m, d] = parts(s); return Date.UTC(y, m - 1, d); };
 const local = s => { const [y, m, d] = parts(s); return new Date(y, m - 1, d); };
@@ -193,7 +194,7 @@ function heute() {
     <div class="card tile"><b>${s.checkins}</b><span>Check-ins</span></div>
   </div>
   ${S.goal.amount > 0 ? goalCard(s) : ''}
-  ${new Date().getDay() === 0 ? '<a class="note block" href="#tagebuch"><b>Dein Wochenrückblick ist da.</b> Schau dir an, was diese Woche passiert ist →</a>' : ''}
+  ${local(today()).getDay() === 0 ? '<a class="note block" href="#tagebuch"><b>Dein Wochenrückblick ist da.</b> Schau dir an, was diese Woche passiert ist →</a>' : ''}
   ${checkinCard(s.t)}
   <div class="note">${s.lapsedToday ? '<b>Heute war ein Ausrutscher.</b> Morgen ist wieder Tag 1 deiner nächsten Runde. Deine Tage, XP und deine Pflanze bleiben.' : `<b>Tag ${s.streak + 1} ohne Konsum.</b> ${withdrawal(s.streak)}`}</div>
   ${reasonsCard()}
@@ -482,7 +483,7 @@ function keepDraft(v) {
 }
 function progCard() {
   const day = progDay(), w = weekOf(day), wk = PROGRAM.weeks[w - 1], m = doneToday('morning'), e = doneToday('evening');
-  const open = new Date().getHours() >= 16 ? !e : !m;
+  const h = new Date().getHours(), open = h >= 16 || h < DAY_START_H ? !e : !m;
   return `<a class="card prog" href="#programm"><div class="faint">Dein Programm · ${day > 90 ? `Tag ${day}` : `Tag ${day} von 90`}</div>
     <h2>Woche ${w}: ${esc(wk.title)}</h2>
     <div class="row"><span class="chip ${m ? 'on' : ''}">Morgen${m ? ' ✓' : ''}</span><span class="chip ${e ? 'on' : ''}">Abend${e ? ' ✓' : ''}</span><span class="grow"></span>${open ? '<b class="gt">Jetzt starten →</b>' : ''}</div></a>`;
