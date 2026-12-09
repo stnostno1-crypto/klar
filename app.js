@@ -29,7 +29,7 @@ const LINKS = [
   ['drugcom.de mit „Quit the Shit“', 'https://www.drugcom.de/', 'Infos und Ausstiegsprogramm, kostenlos und anonym'],
   ['Caritas Schuldnerberatung online', 'https://www.caritas.de/hilfeundberatung/onlineberatung/schuldnerberatung/', 'kostenlos und anonym']
 ];
-const XP = { day: 20, craving: 25, checkin: 5, plan: 10, reason: 5, check: 10 };
+const XP = { day: 20, craving: 25, checkin: 5, plan: 10, reason: 5, check: 10, session: 15 };
 
 // ---------- Helfer ----------
 const $ = s => document.querySelector(s);
@@ -59,7 +59,7 @@ const nm = (pre = ', ') => S?.name ? pre + esc(S.name) : '';
 // ---------- Daten ----------
 const fresh = () => ({
   v: V, setup: false, quitDate: today(), costPerDay: 0, goal: { label: '', amount: 0 },
-  name: '', reasons: [], plans: [], contacts: [], entries: [], checklist: {}, lastBackup: null, seen: [],
+  name: '', voice: false, reasons: [], plans: [], contacts: [], entries: [], checklist: {}, lastBackup: null, seen: [],
   distractions: ['10 Minuten rausgehen', 'Kalt duschen', 'Jemanden anrufen', 'Etwas essen oder trinken', 'Musik an und aufräumen']
 });
 const migrations = {}; // z. B. 1: d => ({ ...d, v: 2, neuesFeld: [] })
@@ -113,7 +113,8 @@ function stats() {
   const lastAt = lapseEntries.map(e => e.at).sort().at(-1);
   const since = lastAt ? new Date(lastAt).getTime() : local(start).getTime();
   const cravings = byType('craving').length, checkins = byType('checkin').length;
-  const xp = free * XP.day + cravings * XP.craving + checkins * XP.checkin + S.plans.length * XP.plan
+  const sessions = new Set(byType('session').map(e => e.date + e.part)).size;
+  const xp = sessions * XP.session + free * XP.day + cravings * XP.craving + checkins * XP.checkin + S.plans.length * XP.plan
     + Math.min(S.reasons.length, 5) * XP.reason + Object.values(S.checklist).filter(Boolean).length * XP.check;
   const li = LEVELS.findLastIndex(([x]) => x <= xp);
   return { t, start, elapsed, free, since, xp, li, cravings, checkins, lapsedToday: last === t,
@@ -169,9 +170,10 @@ function heute() {
     <div class="sub">${s.free === 1 ? 'konsumfreier Tag' : 'konsumfreie Tage'}</div>
     <div class="ticker">Aktuelle Runde <b id="tick">–</b></div>
   </div>
+  ${progCard()}
   <div class="card"><div class="row"><b class="grow">${s.xp} XP</b><span class="mut">${nl ? `noch ${nl[0] - s.xp} bis ${nl[1]}` : 'Höchstes Level'}</span></div>
     <div class="xp"><div class="bar" data-w="${nl ? (s.xp - lx) / (nl[0] - lx) * 100 : 100}"></div></div>
-    <div class="faint">XP gibt es für jeden konsumfreien Tag, jedes überstandene Verlangen, Check-ins und Pläne. Sie gehen nie verloren.</div></div>
+    <div class="faint">XP gibt es für konsumfreie Tage, besiegtes Verlangen, Programm-Einheiten, Check-ins und Pläne. Sie gehen nie verloren.</div></div>
   <div class="tiles">
     <div class="card tile"><b class="gold" data-count="${s.saved}" data-eur="1">${eur(s.saved)}</b><span>nicht ausgegeben</span></div>
     <div class="card tile"><b class="gt" data-count="${s.cravings}">${s.cravings}</b><span>Verlangen besiegt</span></div>
@@ -280,12 +282,12 @@ function tagebuch() {
   ${list.length ? `<ul class="list card">${list.map(item).join('')}</ul>` : '<p class="mut pad">Noch keine Einträge. Sie entstehen beim Check-in, bei SOS und bei Ausrutschern.</p>'}`;
 }
 function item(e) {
-  const tag = { craving: ['Verlangen', ''], checkin: ['Check-in', 'check'], lapse: ['Ausrutscher', 'lapse'] }[e.type];
+  const tag = { craving: ['Verlangen', ''], checkin: ['Check-in', 'check'], lapse: ['Ausrutscher', 'lapse'], session: [e.part === 'morning' ? 'Morgen' : 'Abend', 'check'] }[e.type];
   const main = e.type === 'craving' ? `${e.before}${e.after ? ' → ' + e.after : ''} von 10`
-    : e.type === 'checkin' ? `Stimmung ${MOOD[e.mood - 1]}, Verlangen ${CRAVE[e.craving - 1]}` : '';
+    : e.type === 'checkin' ? `Stimmung ${MOOD[e.mood - 1]}, Verlangen ${CRAVE[e.craving - 1]}` : e.type === 'session' ? `${e.name} · Tag ${e.day}` : '';
   return `<li><div class="grow"><div class="row"><span class="tag ${tag[1]}">${tag[0]}</span><span class="faint">${fmtAt(e.at)}</span></div>
     <div>${esc(main)}${e.trigger ? ` · ${esc(e.trigger)}` : ''}</div>
-    ${e.note ? `<div class="mut">${esc(e.note)}</div>` : ''}${e.plan24 ? `<div class="mut">Plan: ${esc(e.plan24)}</div>` : ''}</div>
+    ${e.note ? `<div class="mut">${esc(e.note)}</div>` : ''}${e.plan24 ? `<div class="mut">Plan: ${esc(e.plan24)}</div>` : ''}${(e.answers || []).filter(x => x.a).map(x => `<div class="qa"><div class="faint">${esc(x.q)}</div>${esc(x.a)}</div>`).join('')}</div>
     <button class="link danger" data-a="del" data-id="${esc(e.id)}" data-confirm="Sicher?">Löschen</button></li>`;
 }
 
@@ -399,6 +401,101 @@ function nameView() {
   <form class="card" data-f="name"><label for="nm1">Dein Name</label><input id="nm1" name="name" autocomplete="given-name" required><p></p><button class="pri full">Weiter</button></form>`;
 }
 
+// ---------- 90-Tage-Programm ----------
+const progDay = () => Math.max(1, days(S.quitDate, today()) + 1); // folgt dem Startdatum, Ausrutscher setzen nichts zurück
+const weekOf = day => { const w = Math.ceil(day / 7); return w <= 12 ? w : 3 + ((w - 13) % 10); };
+const phaseOf = w => PROGRAM.phases.find(([a, b]) => w >= a && w <= b)[2];
+const doneToday = part => byType('session').some(e => e.date === today() && e.part === part);
+const mins = pr => Math.round(pr.steps.reduce((n, [x]) => n + x, 0) / 60) + 2;
+const PC = 2 * Math.PI * 128;
+let prog = null, ac = null;
+function buildSession(part) {
+  const day = progDay(), w = weekOf(day), wk = PROGRAM.weeks[w - 1], pr = wk[part], d = (day - 1) % 7;
+  return { part, day, w, name: pr.name, i: 0, left: 0, paused: false, spoken: false, answers: {},
+    steps: [{ k: 'intro' }, ...pr.steps.map(([sec, cue]) => ({ k: 't', sec, cue })),
+      { k: 'q', q: (part === 'morning' ? wk.mq : wk.eq)[d] }, { k: 'q', q: part === 'morning' ? PROGRAM.morningQ : PROGRAM.eveningQ }, { k: 'done' }] };
+}
+function progCard() {
+  const day = progDay(), w = weekOf(day), wk = PROGRAM.weeks[w - 1], m = doneToday('morning'), e = doneToday('evening');
+  const open = new Date().getHours() >= 16 ? !e : !m;
+  return `<a class="card prog" href="#programm"><div class="faint">Dein Programm · Tag ${Math.min(day, 90)} von 90</div>
+    <h2>Woche ${w}: ${esc(wk.title)}</h2>
+    <div class="row"><span class="chip ${m ? 'on' : ''}">Morgen${m ? ' ✓' : ''}</span><span class="chip ${e ? 'on' : ''}">Abend${e ? ' ✓' : ''}</span><span class="grow"></span>${open ? '<b class="gt">Jetzt starten →</b>' : ''}</div></a>`;
+}
+function programm() {
+  if (prog) return player();
+  const day = progDay(), w = weekOf(day), wk = PROGRAM.weeks[w - 1];
+  const card = (part, label) => { const pr = wk[part], done = doneToday(part);
+    return `<div class="card"><div class="row"><div class="grow"><div class="faint">${label} · ca. ${mins(pr)} Min</div><h2>${esc(pr.name)}</h2></div>${done ? '<span class="tag">erledigt</span>' : ''}</div>
+      <button class="${done ? '' : 'pri '}full" data-a="pstart" data-p="${part}">${done ? 'Noch einmal' : 'Starten'} · +${XP.session} XP</button></div>`; };
+  return `<h1>Dein Programm${nm()}</h1>
+  <div class="card"><div class="row"><b class="grow">Tag ${Math.min(day, 90)} von 90</b><span class="pill"><i></i>${phaseOf(w)}</span></div>
+    <div class="track"><div class="bar" data-w="${Math.min(100, day / 90 * 100)}"></div></div>
+    <h2>Woche ${w}: ${esc(wk.title)}</h2><p class="mut">${esc(wk.why)}</p></div>
+  ${day > 90 ? '<div class="note"><b>90 Tage geschafft.</b> Das Programm läuft als Vertiefung weiter und wiederholt die Wochen 3 bis 12.</div>' : ''}
+  ${card('morning', 'Morgen')}${card('evening', 'Abend')}
+  <p class="faint pad">Verpasst? Kein Problem. Das Programm folgt deinem Startdatum, nicht deiner Serie. Mach einfach mit der heutigen Einheit weiter.</p>
+  <div class="card"><h2>Die 12 Wochen</h2><ul class="list weeks">${PROGRAM.weeks.map((x, i) => `<li class="${i + 1 === w ? 'cur' : i + 1 < w ? 'past' : ''}"><span class="wn">${i + 1}</span><span class="grow">${esc(x.title)}<br><span class="faint">${esc(x.morning.name)} · ${esc(x.evening.name)}</span></span></li>`).join('')}</ul></div>
+  <details class="card"><summary>Worauf das Programm beruht</summary>
+    <p class="mut">Achtsamkeitsbasierte Rückfallprävention (MBRP), kognitive Verhaltenstherapie und Motivationsarbeit, wie sie Cochrane und das deutsche CANDIS-Programm für Cannabis empfehlen, ergänzt um ACT, Selbstmitgefühl, Verhaltensaktivierung und Schlaftraining.</p>
+    ${PROGRAM.sources.map(([t, u]) => `<p><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a></p>`).join('')}</details>`;
+}
+function player() {
+  const p = prog, st = p.steps[p.i], n = p.steps.length;
+  const head = `<div class="row mb"><button class="link" data-a="pexit">${st.k === 'done' ? '' : 'Beenden'}</button><div class="grow"><div class="xp"><div class="bar" data-w="${p.i / (n - 1) * 100}"></div></div></div><button class="link" data-a="pvoice">${S.voice ? 'Vorlesen an' : 'Vorlesen aus'}</button></div>`;
+  if (st.k === 'intro') return head + `<div class="faint">Tag ${p.day} · Woche ${p.w} · ${p.part === 'morning' ? 'Morgen' : 'Abend'}</div><h1>${esc(p.name)}</h1>
+    <p class="mut">${esc(PROGRAM.weeks[p.w - 1].why)}</p><p class="mut">Die Anleitung läuft von selbst weiter, ein sanfter Gong markiert jeden Schritt. Mit „Vorlesen an“ spricht Klar die Anleitung.</p>
+    <button class="pri full" data-a="pnext">Los geht's</button>`;
+  if (st.k === 't') return head + `<div class="orbwrap"><svg viewBox="0 0 270 270" aria-hidden="true"><circle class="bg" cx="135" cy="135" r="128"/><circle class="fg" id="prog" cx="135" cy="135" r="128" stroke-dasharray="${PC.toFixed(1)}" stroke-dashoffset="0" transform="rotate(-90 135 135)"/></svg><div class="orb"></div><div class="phase" id="pl"></div></div>
+    <p class="reason cue">${esc(st.cue)}</p>
+    <div class="row"><button class="grow" data-a="ppause" id="pp">${p.paused ? 'Weiter' : 'Pause'}</button><button class="grow" data-a="pnext">Überspringen</button></div>`;
+  if (st.k === 'q') return head + `<form data-f="panswer"><div class="faint">Tagebuch</div><h1>${esc(st.q)}</h1>
+    <textarea name="a" rows="6" placeholder="Schreib, was kommt.">${esc(p.answers[p.i] || '')}</textarea>
+    <p class="faint">Optional. Wird verschlüsselt in deinem Tagebuch gespeichert.</p><button class="pri full">Weiter</button></form>`;
+  return `<div class="win gt">+${XP.session} XP</div><h1 class="center">Stark${nm()}. ${p.part === 'morning' ? 'Dein Tag kann kommen.' : 'Gute Nacht.'}</h1>
+    <p class="mut center">Einheit ${esc(p.name)} geschafft. Deine Antworten findest du im Tagebuch.</p><a class="btn pri full" href="#heute" data-a="pexit">Fertig</a>`;
+}
+function say(text) {
+  if (!S.voice || !window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text), v = speechSynthesis.getVoices().find(x => x.lang.startsWith('de'));
+  u.lang = 'de-DE'; u.rate = 0.92; if (v) u.voice = v; speechSynthesis.speak(u);
+}
+function chime() {
+  try {
+    ac ||= new (window.AudioContext || window.webkitAudioContext)();
+    const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine'; o.frequency.setValueAtTime(528, t);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
+    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 2.3);
+  } catch {}
+}
+function advance() {
+  prog.i++; prog.left = 0; prog.spoken = false;
+  if (prog.steps[prog.i].k === 'done') {
+    const p = prog;
+    S.entries.push({ id: uid(), type: 'session', at: nowIso(), date: today(), part: p.part, day: p.day, w: p.w, name: p.name,
+      answers: p.steps.map((x, i) => x.k === 'q' ? { q: x.q, a: (p.answers[i] || '').trim() } : null).filter(Boolean) });
+    save(); render(); confetti(); chime(); return;
+  }
+  render();
+}
+function runStep() {
+  const st = prog.steps[prog.i]; if (!prog.left) prog.left = st.sec * 1000;
+  let last = Date.now();
+  const upd = () => {
+    const now = Date.now(); if (!prog.paused) prog.left -= now - last; last = now;
+    const pl = $('#pl'); if (!pl) return;
+    const sec = Math.max(0, Math.ceil(prog.left / 1000));
+    pl.textContent = `${Math.floor(sec / 60)}:${pad(sec % 60)}`;
+    $('#prog').setAttribute('stroke-dashoffset', (PC * (1 - Math.max(0, prog.left) / (st.sec * 1000))).toFixed(1));
+    if (prog.left <= 0) { clearInterval(tick); chime(); advance(); }
+  };
+  upd(); tick = setInterval(upd, 250);
+  if (!prog.spoken) { prog.spoken = true; say(st.cue); }
+  navigator.wakeLock?.request('screen').then(l => { wake = l; }, () => {});
+}
+
 // ---------- Belohnungen ----------
 function haptic() { try { $('#hpl').click(); } catch {} navigator.vibrate?.(12); }
 function confetti() {
@@ -448,6 +545,11 @@ const actions = {
   close(d, el) { el.closest('.overlay').remove(); celebrate(); },
   wipe() { try { localStorage.removeItem(KEY); localStorage.removeItem(EKEY); } catch {} key = null; salt = null; S = null; go('#heute'); },
   lock() { lock(); },
+  pstart(d) { prog = buildSession(d.p); chime(); go('#programm'); },
+  pnext() { advance(); },
+  pexit(d, el) { window.speechSynthesis?.cancel(); prog = null; const h = el.getAttribute('href'); if (h) go(h); else render(); },
+  ppause(d, el) { prog.paused = !prog.paused; el.textContent = prog.paused ? 'Weiter' : 'Pause'; if (prog.paused) window.speechSynthesis?.cancel(); },
+  pvoice() { S.voice = !S.voice; save(); if (!S.voice) window.speechSynthesis?.cancel(); else if (prog) prog.spoken = false; render(); },
   export() {
     const json = JSON.stringify(S), name = `klar-backup-${today()}.json`;
     let file = null; try { file = new File([json], name, { type: 'application/json' }); } catch {}
@@ -505,6 +607,7 @@ const forms = {
     save(); go('#heute');
   },
   importText(v) { restore(v.json); },
+  panswer(v) { prog.answers[prog.i] = v.a; advance(); },
   async unlock(v, f) {
     const b = f.querySelector('button'); b.disabled = true; b.textContent = 'Entsperre …';
     try { const o = await unseal(v.pw); key = o.k; salt = o.salt; S = o.data; haptic(); render(); }
@@ -524,7 +627,7 @@ const forms = {
 };
 
 // ---------- Rendering ----------
-const views = { heute, sos, tagebuch, hilfe, ich, ausrutscher };
+const views = { heute, sos, tagebuch, hilfe, ich, ausrutscher, programm };
 let cur = '', tick = 0, wake = null, day = today(), reloaded = false;
 function render() {
   clearInterval(tick); wake?.release().catch(() => {}); wake = null;
@@ -532,17 +635,19 @@ function render() {
   if (!key) r = envelope() ? 'lock' : 'newpw';
   else if (!S.setup) r = 'start'; else if (!S.name) r = 'name'; else if (!views[r]) r = 'heute';
   if (r === 'sos' && cur !== 'sos') sosS = { step: 'rate' };
-  const changed = r !== cur || r === 'sos'; cur = r; day = today();
+  if (r !== 'programm' && prog) { prog.paused = true; window.speechSynthesis?.cancel(); }
+  const changed = r !== cur || r === 'sos' || r === 'programm'; cur = r; day = today();
   document.body.classList.toggle('nonav', !views[r]);
   const v = $('#view');
   v.classList.toggle('enter', changed);
   v.innerHTML = ({ start, lock: lockView, newpw: newPwView, name: nameView }[r] || views[r])();
   for (const el of v.querySelectorAll('[data-h]')) el.style.setProperty('--h', el.dataset.h);
   requestAnimationFrame(() => { for (const b of v.querySelectorAll('[data-w]')) b.style.width = Math.max(2, Math.min(100, +b.dataset.w)) + '%'; });
-  for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.tab === r);
+  for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.tab === (r === 'programm' ? 'heute' : r));
   if (changed) scrollTo(0, 0);
   if (r === 'heute') { if (changed) countUp(); live(); celebrate(); }
   if (r === 'sos' && sosS.step === 'breathe') breathe();
+  if (r === 'programm' && prog?.steps[prog.i].k === 't') runStep();
 }
 function live() {
   const s = stats(), el = $('#tick'); if (!el) return;
