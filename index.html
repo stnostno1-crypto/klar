@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'">
+<title>Klar</title>
+<meta name="description" content="Persönliche Begleitung beim Aufhören. Alle Daten bleiben auf dem Gerät.">
+<meta name="theme-color" content="#174a3c">
+<meta name="apple-mobile-web-app-title" content="Klar">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<main id="view" tabindex="-1"><p class="pad">Lädt …</p></main>
+<nav class="tabs" aria-label="Navigation">
+  <a href="#heute" data-tab="heute">Heute</a>
+  <a href="#tagebuch" data-tab="tagebuch">Tagebuch</a>
+  <a href="#sos" data-tab="sos" class="sos">SOS</a>
+  <a href="#hilfe" data-tab="hilfe">Hilfe</a>
+  <a href="#ich" data-tab="ich">Ich</a>
+</nav>
+<div id="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

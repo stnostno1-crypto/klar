@@ -1,0 +1,78 @@
+/* VOICE: ruhig, warm, ohne Schuld. IDEA: ein Notizbuch für den Weg, mit einem Ring, der sich Tag für Tag schließt.
+   PICTURE: Fortschrittsring zum nächsten Meilenstein; im SOS ein atmender Kreis.
+   COLOUR: tiefes Grün als Ruhe, Korall nur für SOS. TYPE: Systemschrift, vier Größen. LAYOUT: eine Spalte, Daumenzone unten. */
+:root{--bg:#f2f5f3;--card:#fff;--ink:#14231e;--mut:#5b6b65;--pri:#174a3c;--on-pri:#fff;--soft:#dfe9e4;--sos:#d9502b;--line:#d5ded9;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1613;--card:#15211d;--ink:#e7efea;--mut:#9aaba4;--pri:#7fd0b2;--on-pri:#0d1613;--soft:#1d2d27;--sos:#ff7a52;--line:#2a3a34;color-scheme:dark}}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}
+main{max-width:560px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 96px);outline:none}
+h1{font-size:30px;line-height:1.1;margin:8px 0 16px;text-wrap:balance}
+h2{font-size:20px;line-height:1.2;margin:28px 0 10px}
+p{margin:0 0 10px}
+a{color:var(--pri)}
+.mut{color:var(--mut);font-size:15px}
+.pad{padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin:0 0 12px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.big{font-size:56px;font-weight:700;line-height:1;letter-spacing:-.02em}
+.stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.stats{margin-bottom:12px}.stats .card{margin:0}
+.stats b{display:block;font-size:26px;line-height:1.2;white-space:nowrap}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) 132px;gap:12px;align-items:center}
+.ring{width:132px;height:132px}
+.ring circle{fill:none;stroke-width:12}
+.ring .bg{stroke:var(--soft)}.ring .fg{stroke:var(--pri);stroke-linecap:round;transition:stroke-dashoffset .8s}
+.ring text{fill:var(--ink);font-size:15px;text-anchor:middle}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 18px;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:inherit;font-weight:600;text-decoration:none;cursor:pointer}
+.pri{background:var(--pri);color:var(--on-pri);border-color:var(--pri)}
+.danger{color:var(--sos)}
+.full{width:100%}
+.link{min-height:44px;border:0;background:none;color:var(--pri);padding:8px 0;font-weight:500}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--sos);outline-offset:2px}
+input,textarea{width:100%;font:inherit;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+textarea{min-height:84px;resize:vertical}
+label{display:block;font-weight:600;margin:12px 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips input{position:absolute;opacity:0;width:1px;height:1px}
+.chips label,.chip{margin:0;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:8px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-weight:500;cursor:pointer}
+.chips input:checked+label,.chip.on{background:var(--pri);color:var(--on-pri);border-color:var(--pri)}
+.chips input:focus-visible+label{outline:3px solid var(--sos)}
+.scale{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.scale .chip{min-height:56px;font-size:20px;font-weight:700;padding:0}
+ul.list{list-style:none;padding:0;margin:0}
+ul.list li{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+ul.list li:last-child{border-bottom:0}
+.tag{font-size:13px;font-weight:600;padding:2px 8px;border-radius:999px;background:var(--soft);color:var(--ink);white-space:nowrap}
+.tag.lapse{background:var(--sos);color:#fff}
+.bar{height:10px;border-radius:5px;background:var(--pri)}
+.track{background:var(--soft);border-radius:5px;margin:8px 0}
+.note{background:var(--soft);border-radius:16px;padding:14px 16px;margin:0 0 12px}
+.banner{background:var(--sos);color:#fff;border-radius:16px;padding:14px 16px;margin:0 0 12px}
+.banner a{color:#fff;font-weight:700}
+.tel{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.tel:last-child{border-bottom:0}
+.tel b{white-space:nowrap;color:var(--pri)}
+.check{display:flex;gap:12px;align-items:center;margin:0;padding:10px 0;font-weight:500}
+.check input{width:24px;height:24px;flex:none;accent-color:var(--pri)}
+details summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+/* SOS */
+.breath{display:grid;place-items:center;height:210px}
+.breath div{width:100px;height:100px;border-radius:50%;background:var(--pri);opacity:.85;animation:breathe 10s ease-in-out infinite}
+@keyframes breathe{0%,100%{transform:scale(.75)}40%,50%{transform:scale(1.6)}}
+@media(prefers-reduced-motion:reduce){.breath div{animation:none}.ring .fg{transition:none}}
+.timer{font-size:40px;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+.reason{min-height:3.2em;text-align:center;font-size:20px;font-weight:600;text-wrap:balance}
+.stack>*+*{margin-top:10px}
+/* Tabs */
+.tabs{position:fixed;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:end;background:var(--card);border-top:1px solid var(--line);padding:6px 6px calc(env(safe-area-inset-bottom) + 6px)}
+.tabs a{display:flex;align-items:center;justify-content:center;min-height:48px;font-size:14px;font-weight:600;color:var(--mut);text-decoration:none;border-radius:12px}
+.tabs a.on{color:var(--pri);background:var(--soft)}
+.tabs a.sos{background:var(--sos);color:#fff;font-size:17px;min-height:60px;border-radius:30px;margin-top:-18px;box-shadow:0 4px 14px rgb(0 0 0/.25)}
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 92px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}
+#toast.on{opacity:1}
+body.nonav .tabs{display:none}
+.card>h2:first-child{margin-top:0}
+ul.list.card{padding:4px 16px}
+.mb{margin-bottom:12px}
