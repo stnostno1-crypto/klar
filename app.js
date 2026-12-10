@@ -62,7 +62,7 @@ const nm = (pre = ', ') => S?.name ? pre + esc(S.name) : '';
 // ---------- Daten ----------
 const fresh = () => ({
   v: V, setup: false, quitDate: today(), costPerDay: 0, goal: { label: '', amount: 0 },
-  name: '', speak: true, lockMin: 5, xpBest: 0, draft: null, evening: null, seenIntro: false, reasons: [], plans: [], contacts: [], entries: [], checklist: {}, lastBackup: null, seen: [],
+  name: '', speak: true, lockMin: 5, xpBest: 0, draft: null, evening: null, seenIntro: false, values: [], letters: [], best: {}, reasons: [], plans: [], contacts: [], entries: [], checklist: {}, lastBackup: null, seen: [],
   distractions: ['10 Minuten rausgehen', 'Kalt duschen', 'Jemanden anrufen', 'Etwas essen oder trinken', 'Musik an und aufräumen']
 });
 const migrations = {}; // z. B. 1: d => ({ ...d, v: 2, neuesFeld: [] })
@@ -185,6 +185,7 @@ function heute() {
     <div class="sub">${s.free === 1 ? 'konsumfreier Tag' : 'konsumfreie Tage'}</div>
     <div class="ticker">Aktuelle Runde <b id="tick">–</b></div>
   </div>
+  ${S.letters.filter(l => l.open <= s.t && !l.read).map(l => `<button class="note block full" data-a="bopen" data-id="${l.id}"><b>✉ Ein Brief von dir ist da.</b> Geschrieben am ${fmtDay(l.date)} →</button>`).join('')}
   ${progCard()}
   ${eveningCard()}
   <div class="card"><div class="row"><b class="grow">${s.xp} XP</b><span class="mut">${nl ? `noch ${nl[0] - s.xp} bis ${nl[1]}` : 'Höchstes Level'}</span></div>
@@ -710,15 +711,92 @@ const TOOLS = {
     view: () => `<h1>Atemzählen</h1><p class="faint">Bei jedem Ausatmen tippen. Bei 10 von vorn.</p>
       <button class="counter" data-a="zcount" id="zc">${tool.n || 'Tipp'}</button><p class="center mut" id="zr">${plural(tool.rounds, 'Runde', 'Runden')}</p>
       <button class="link full" data-a="zlost">Verzählt? Einfach von vorn.</button>` },
-  plopp: { icon: '●', name: 'Plopp', sub: 'Hände beschäftigen', tags: ['langeweile', 'wut', 'angst'], init: () => ({}),
-    view: () => `<h1>Plopp</h1><div class="bubbles">${'<button class="bubble" data-a="plop" aria-label="Blase"></button>'.repeat(30)}</div>` }
+  plopp: { icon: '●', name: 'Plopp', sub: 'Hände beschäftigen', tags: ['langeweile', 'wut', 'angst'], init: () => ({ n: 0 }),
+    view: () => `<div class="row"><h1 class="grow">Plopp</h1><b class="gt" id="pn">${tool.n || ''}</b></div><div class="bubbles">${Array.from({ length: 30 }, (_, i) => `<button class="bubble" data-a="plop" data-i="${i}" aria-label="Blase"></button>`).join('')}</div>` },
+  sand: { icon: '∿', name: 'Zen-Sand', sub: 'Mit dem Finger malen, es verweht', tags: ['angst', 'langeweile', 'wut', 'verlangen'], init: () => ({}),
+    view: () => '<h1>Zen-Sand</h1><canvas class="sand" id="sand"></canvas><p class="faint center pad">Mal, was du willst. Nichts bleibt.</p>' },
+  halten: { icon: '◉', name: 'Halten-Atmen', sub: 'Drücken heißt ein, loslassen aus', tags: ['angst', 'verlangen', 'wut', 'schlaf'], init: () => ({ n: 0 }),
+    view: () => `<h1>Halten-Atmen</h1><p class="faint">Finger drauf: einatmen. Loslassen: langsam aus.</p>
+      <div class="orbwrap"><div class="orb paced hold" id="hold"></div><div class="phase" id="ph">Halten</div></div><p class="center mut" id="hn">${plural(tool.n, 'Atemzug', 'Atemzüge')}</p>` },
+  muster: { icon: '▦', name: 'Muster', sub: 'Merken verdrängt Craving-Bilder', tags: ['verlangen', 'langeweile'], init: () => ({ lvl: 1, set: [], hit: [], phase: 'start' }),
+    view() {
+      const t = tool, size = t.lvl < 6 ? 4 : 5;
+      if (t.phase === 'start') return `<h1>Muster</h1><p class="mut">Felder leuchten kurz auf. Tipp sie danach aus dem Kopf an.</p><p class="faint">Bildhafte Aufgaben belegen genau den Teil des Kopfes, in dem Verlangen seine Bilder malt.</p>
+        ${S.best.muster ? `<p class="faint">Rekord: Level ${S.best.muster}</p>` : ''}<button class="pri full" data-a="mgo">Start</button>`;
+      return `<div class="row"><h1 class="grow">Level ${t.lvl}</h1><span class="faint" id="mc">${t.phase === 'show' ? 'Merken …' : t.phase === 'play' ? `${t.hit.length}/${t.set.length}` : `Rekord ${S.best.muster}`}</span></div>
+        <div class="grid g${size}">${Array.from({ length: size * size }, (_, i) => `<button class="cell ${t.phase === 'show' && t.set.includes(i) ? 'lit' : ''}${t.hit.includes(i) ? ' ok' : ''}${t.phase === 'over' && t.set.includes(i) && !t.hit.includes(i) ? ' miss' : ''}" data-a="mtap" data-i="${i}" aria-label="Feld"></button>`).join('')}</div>
+        ${t.phase === 'over' ? '<p></p><button class="pri full" data-a="mgo">Noch mal</button>' : ''}`;
+    } },
+  jagd: { icon: '#', name: 'Zahlenjagd', sub: '1 bis 25 so schnell du kannst', tags: ['verlangen', 'langeweile', 'angst'], init: () => ({ grid: [...Array(25)].map((_, i) => i + 1).sort(() => Math.random() - .5), next: 1, t0: 0 }),
+    view() {
+      const t = tool;
+      if (t.next > 25) { const sec = ((t.t1 - t.t0) / 1000).toFixed(1).replace('.', ',');
+        return `<div class="win gt">${sec} s</div><h1 class="center">${t.rec ? 'Neuer Rekord!' : `Rekord: ${String(S.best.jagd).replace('.', ',')} s`}</h1><button class="pri full" data-a="tool" data-id="jagd">Noch mal</button>`; }
+      return `<div class="row"><h1 class="grow">Finde <span class="gt" id="jn">${t.next}</span></h1><span class="faint" id="jt">0,0 s</span></div>
+        <div class="grid g5">${t.grid.map(n => `<button class="cell num" data-a="jtap" data-n="${n}">${n}</button>`).join('')}</div>`;
+    } },
+  werte: { icon: '♥', name: 'Wertekarten', sub: 'Was dir wirklich wichtig ist', tags: ['verlangen', 'einsam'], init: () => ({ i: S.values.length ? -1 : 0, yes: [], pick: [] }),
+    view() {
+      const t = tool;
+      if (t.i < 0) return `<h1>Deine Werte</h1><div class="stack">${S.values.map(v => `<div class="card center big">${esc(v)}</div>`).join('')}</div>
+        <p class="faint center pad">Sie erscheinen im SOS, wenn du atmest.</p><button class="full" data-a="wnew">Neu sortieren</button>`;
+      if (t.i < VALUES.length) return `<div class="faint">${t.i + 1}/${VALUES.length}</div><div class="card film center"><span class="big">${VALUES[t.i]}</span></div>
+        <div class="row"><button class="grow" data-a="wcard" data-v="0">Geht so</button><button class="pri grow" data-a="wcard" data-v="1">Wichtig</button></div>`;
+      return `<h1>Deine Top 3</h1><div class="chips">${t.yes.map(v => `<button class="chip ${t.pick.includes(v) ? 'on' : ''}" data-a="wpick" data-v="${esc(v)}">${esc(v)}</button>`).join('')}</div><p></p>
+        <button class="pri full" data-a="wsave" ${t.pick.length ? '' : 'disabled'}>Speichern</button>`;
+    } },
+  quiz: { icon: '?', name: 'Mythos oder Fakt', sub: '12 Fragen zum Aufhören', tags: ['verlangen', 'schlaf'], init: () => ({ order: QUIZ.map((_, i) => i).sort(() => Math.random() - .5), i: 0, ans: null, pts: 0 }),
+    view() {
+      const t = tool;
+      if (t.i >= QUIZ.length) return `<div class="win gt">${t.pts}/${QUIZ.length}</div><h1 class="center">${t.pts >= 10 ? 'Du kennst dich aus.' : 'Jetzt weißt du mehr.'}</h1><button class="pri full" data-a="tool" data-id="quiz">Noch mal</button>`;
+      const [q, ok, why] = QUIZ[t.order[t.i]];
+      return `<div class="faint">${t.i + 1}/${QUIZ.length}</div><div class="card film"><span class="big">${q}</span></div>
+        ${t.ans === null ? '<div class="row"><button class="grow" data-a="qans" data-v="1">Stimmt</button><button class="grow" data-a="qans" data-v="0">Mythos</button></div>'
+          : `<div class="note ${t.ans === ok ? '' : 'fb0'}"><b>${t.ans === ok ? '✓ Richtig:' : '✗ Daneben:'} ${ok ? 'stimmt.' : 'Mythos.'}</b><br>${why}</div><button class="pri full" data-a="qnext">Weiter</button>`}`;
+    } },
+  brief: { icon: '✉', name: 'Brief an dich', sub: 'Öffnet sich erst in Wochen', tags: ['einsam', 'verlangen'], init: () => ({ open: '' }),
+    view() {
+      const l = S.letters.find(x => x.id === tool.open);
+      if (l) return `<div class="faint">Geschrieben am ${fmtDay(l.date)}</div><h1>Von dir, für dich</h1><div class="card letter">${esc(l.text)}</div>`;
+      return `<h1>Brief an dein Zukunfts-Ich</h1>
+        <form data-f="brief"><textarea name="text" rows="7" required placeholder="Was soll dein Ich in ein paar Wochen von dir hören?"></textarea>
+        <label>Öffnen in</label>${radios('wk', ['2 Wochen', '1 Monat', '3 Monate'], 0)}<p></p><button class="pri full">Versiegeln</button></form>
+        ${S.letters.length ? `<div class="card"><ul class="list">${S.letters.map(x => `<li><span class="grow">${x.open <= today() ? `<button class="link" data-a="bopen" data-id="${x.id}">Brief vom ${fmtDay(x.date)} lesen</button>` : `Versiegelt bis ${fmtDay(x.open)}`}</span></li>`).join('')}</ul></div>` : ''}`;
+    } }
 };
+const GROUPS = [['Akut', ['pacer', 'halten', 'rad', 'film', 'fluss', 'schlaf']], ['Spielen', ['plopp', 'sand', 'muster', 'jagd', 'zaehlen']], ['Für dich', ['nein', 'kette', 'werte', 'quiz', 'brief']]];
+function newRound() { const t = tool, n = (t.lvl < 6 ? 16 : 25), set = new Set(); while (set.size < Math.min(n - 2, t.lvl + 2)) set.add(Math.floor(Math.random() * n));
+  Object.assign(t, { set: [...set], hit: [], phase: 'show' }); render();
+  setTimeout(() => { if (tool === t && t.phase === 'show') { t.phase = 'play'; render(); } }, 1200 + t.lvl * 150); }
+function runSand() {
+  const c = $('#sand'), x = c.getContext('2d'), r = c.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  c.width = r.width * dpr; c.height = r.height * dpr; x.scale(dpr, dpr); x.lineCap = 'round'; x.lineJoin = 'round';
+  let last = null, hue = 160;
+  const pos = e => { const b = c.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  c.onpointerdown = e => { c.setPointerCapture(e.pointerId); last = pos(e); };
+  c.onpointermove = e => { if (!last) return; const p = pos(e); hue = (hue + 1.5) % 360;
+    x.strokeStyle = `hsl(${hue} 80% 65%)`; x.lineWidth = 6; x.shadowColor = x.strokeStyle; x.shadowBlur = 12;
+    x.beginPath(); x.moveTo(...last); x.lineTo(...p); x.stroke(); last = p; };
+  c.onpointerup = c.onpointercancel = () => { last = null; };
+  const fade = () => { if (!c.isConnected) return; x.shadowBlur = 0; x.fillStyle = 'rgba(6,8,11,.015)'; x.fillRect(0, 0, r.width, r.height); requestAnimationFrame(fade); };
+  fade();
+}
+let holdT = 0;
+function hold(down) {
+  const o = $('#hold'); if (!o) return;
+  if (down) { haptic(); holdT = Date.now(); o.style.transition = 'transform 6s ease-out'; o.style.transform = 'scale(1.6)'; $('#ph').textContent = 'Ein'; return; }
+  if (!holdT) return;
+  const sec = (Date.now() - holdT) / 1000; holdT = 0;
+  o.style.transition = `transform ${Math.max(3, sec * 1.5).toFixed(1)}s ease-in-out`; o.style.transform = 'scale(.8)'; $('#ph').textContent = 'Aus';
+  if (sec > 1.5) { tool.n++; $('#hn').textContent = plural(tool.n, 'Atemzug', 'Atemzüge'); }
+}
 function ueben() {
   if (tool) return `<div class="row"><button class="link" data-a="tclose">← Üben</button></div>${TOOLS[tool.id].view()}`;
   const fit = x => !mood || x.tags.includes(mood);
   return `<h1>Üben</h1>
   <div class="chips mb">${TAGS.map(([k, l]) => `<button class="chip ${k === mood ? 'on' : ''}" data-a="mood" data-v="${k}">${l}</button>`).join('')}</div>
-  <div class="tools">${Object.entries(TOOLS).filter(([, t]) => fit(t)).map(([id, t]) => `<button class="card tool" data-a="tool" data-id="${id}"><span class="ti">${t.icon}</span><b>${t.name}</b><span class="faint">${t.sub}</span></button>`).join('')}</div>
+  ${GROUPS.map(([g, ids]) => { const list = ids.filter(id => fit(TOOLS[id])); return list.length ? `<h2 class="pad">${g}</h2><div class="tools">${list.map(id => { const t = TOOLS[id];
+    return `<button class="card tool" data-a="tool" data-id="${id}"><span class="ti">${t.icon}</span><b>${t.name}</b><span class="faint">${t.sub}</span></button>`; }).join('')}</div>` : ''; }).join('')}
   <h2 class="pad">Meditationen</h2>
   <div class="card lib">${LIB.filter(fit).map(x => `<button class="lrow" data-a="plib" data-id="${x.id}"><span class="grow"><b>${esc(x.name)}</b><br><span class="faint">${esc(x.sub)}</span></span><span class="faint">${x.steps ? Math.round(x.steps.reduce((n, [t]) => n + t, 0) / 60) : x.shuffle ? 8 : 5} Min</span><span class="play">▶</span></button>`).join('')}</div>
   <a class="note block" href="#hilfe"><b>Hilfe und Notfallnummern</b> →</a>`;
@@ -823,10 +901,35 @@ const actions = {
   zlost() { tool.n = 0; $('#zc').textContent = 'Tipp'; },
   plop(d, el) {
     if (el.classList.contains('pop')) return;
-    el.classList.add('pop'); tone(500 + Math.random() * 400, 150, 0.09, 0.12);
+    el.classList.add('pop'); tool.n++; $('#pn').textContent = tool.n;
+    const f = 300 + (29 - +d.i) * 22; tone(f * (0.9 + Math.random() * 0.2), f / 3, 0.09, 0.12); // oben hell, unten tief
     if (!document.querySelector('.bubble:not(.pop)')) setTimeout(render, 500);
   },
   leafgo(d, el) { el.classList.add('gone'); },
+  mgo() { tool.lvl = 1; newRound(); },
+  mtap(d, el) {
+    const t = tool, i = +d.i; if (t.phase !== 'play' || t.hit.includes(i)) return;
+    if (t.set.includes(i)) {
+      t.hit.push(i); el.classList.add('ok'); tone(520 + t.hit.length * 60, 520 + t.hit.length * 60, 0.15, 0.06); $('#mc').textContent = `${t.hit.length}/${t.set.length}`;
+      if (t.hit.length === t.set.length) { t.lvl++; t.phase = 'wait'; setTimeout(() => tool === t && newRound(), 500); }
+    } else { t.phase = 'over'; S.best.muster = Math.max(S.best.muster || 0, t.lvl); save(); logPractice(`Muster: Level ${t.lvl}`); render(); }
+  },
+  jtap(d, el) {
+    const t = tool;
+    if (+d.n !== t.next) { el.classList.remove('bad'); void el.offsetWidth; el.classList.add('bad'); return; }
+    if (t.next === 1) { t.t0 = Date.now(); tick = setInterval(() => { const j = $('#jt'); if (j) j.textContent = ((Date.now() - t.t0) / 1000).toFixed(1).replace('.', ',') + ' s'; }, 100); }
+    el.classList.add('ok'); tone(400 + t.next * 20, 400 + t.next * 20, 0.08, 0.05); t.next++;
+    if (t.next > 25) { clearInterval(tick); t.t1 = Date.now(); const sec = +((t.t1 - t.t0) / 1000).toFixed(1); t.rec = !S.best.jagd || sec < S.best.jagd;
+      if (t.rec) S.best.jagd = sec; save(); logPractice('Zahlenjagd'); confetti(); render(); }
+    else $('#jn').textContent = t.next;
+  },
+  wnew() { tool = { id: 'werte', i: 0, yes: [], pick: [] }; render(); },
+  wcard(d) { if (d.v === '1') tool.yes.push(VALUES[tool.i]); tool.i++; if (tool.i === VALUES.length && !tool.yes.length) tool.yes = [...VALUES]; render(); },
+  wpick(d) { const p = tool.pick; tool.pick = p.includes(d.v) ? p.filter(x => x !== d.v) : p.length < 3 ? [...p, d.v] : p; render(); },
+  wsave() { S.values = tool.pick; save(); confetti(); tool.i = -1; render(); },
+  qans(d) { const t = tool; t.ans = d.v === '1'; if (t.ans === QUIZ[t.order[t.i]][1]) { t.pts++; tone(660, 880, 0.3, 0.08); } render(); },
+  qnext() { tool.i++; tool.ans = null; if (tool.i >= QUIZ.length) { logPractice('Mythos oder Fakt'); confetti(); } render(); },
+  bopen(d) { const l = S.letters.find(x => x.id === d.id); if (!l) return; l.read = true; save(); tool = { id: 'brief', open: l.id }; go('#ueben'); },
   ppause(d, el) { prog.paused = !prog.paused; el.textContent = prog.paused ? 'Weiter' : 'Pause'; if (prog.paused) window.speechSynthesis?.cancel(); },
   pvoice() { S.speak = !S.speak; save(); if (!S.speak) window.speechSynthesis?.cancel(); else if (prog) prog.spoken = false; render(); },
   export() {
@@ -907,6 +1010,11 @@ const forms = {
     S.evening = { date: today(), items, done: [] }; save(); render();
   },
   kfix(v) { if (v.v.trim()) chainPlan(v.v.trim()); },
+  brief(v, f) {
+    const text = v.text.trim(); if (!text) return;
+    S.letters.push({ id: uid(), date: today(), open: addDays(today(), [14, 30, 90][+v.wk || 0]), text, read: false }); save();
+    toast('Versiegelt. Er meldet sich, wenn es so weit ist.'); confetti(); f.reset(); render();
+  },
   leaf(v, f) {
     const t = v.t.trim(), river = $('#river'); if (!t || !river) return;
     const el = document.createElement('div'); el.className = 'leaf'; el.dataset.a = 'leafgo'; el.textContent = t;
@@ -968,6 +1076,7 @@ function render() {
   if (r === 'sos' && sosS.step === 'breathe') breathe();
   if (r === 'programm' && prog?.steps[prog.i].k === 't') runStep();
   if (r === 'ueben' && tool?.run) runPacer();
+  if ($('#sand')) runSand();
 }
 function live() {
   const s = stats(), el = $('#tick'); if (!el) return;
@@ -978,7 +1087,7 @@ function live() {
   upd(); tick = setInterval(upd, 1000);
 }
 function breathe() {
-  const lines = [...S.reasons, ...ownWords(), 'Verlangen kommt in Wellen und geht wieder.', 'Du musst jetzt nichts entscheiden.'];
+  const lines = [...S.reasons, ...S.values.map(v => `Dir wichtig: ${v}`), ...ownWords(), 'Verlangen kommt in Wellen und geht wieder.', 'Du musst jetzt nichts entscheiden.'];
   sosS.curve ||= [];
   if (!sosS.t0) { sosS.t0 = Date.now(); sosS.n0 = sosS.curve.length; }
   const upd = () => {
@@ -1008,6 +1117,8 @@ document.addEventListener('click', e => {
   }
   actions[el.dataset.a]?.(el.dataset, el);
 });
+document.addEventListener('pointerdown', e => { if (e.target.closest('#hold')) { e.preventDefault(); hold(true); } });
+for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => hold(false));
 document.addEventListener('submit', e => {
   const f = e.target, fn = forms[f.dataset.f]; if (!fn) return;
   e.preventDefault(); haptic(); fn(Object.fromEntries(new FormData(f)), f);

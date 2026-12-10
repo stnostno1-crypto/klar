@@ -569,3 +569,23 @@ const CHAIN = [
 
 // Abendplan: Ideen für den Abend
 const EVENING = ['Sport', 'Kochen', 'Freunde treffen', 'Spazieren', 'Serie mit Tee', 'Zocken', 'Lesen', 'Musik', 'Baden oder Duschen', 'Früh ins Bett', 'Aufräumen', 'Telefonieren'];
+
+// Wertekarten (ACT): was dir im Leben wichtig ist
+const VALUES = ['Freiheit', 'Gesundheit', 'Familie', 'Freundschaft', 'Kreativität', 'Ehrlichkeit', 'Abenteuer', 'Ruhe', 'Lernen', 'Verlässlichkeit',
+  'Humor', 'Mut', 'Unabhängigkeit', 'Liebe', 'Natur', 'Erfolg', 'Für andere da sein', 'Spaß', 'Selbstrespekt', 'Klarheit'];
+
+// Mythen-Quiz: [Aussage, stimmt?, Erklärung]
+const QUIZ = [
+  ['Von Cannabis wird man nicht abhängig.', false, 'Etwa jede zehnte Person, die kifft, wird abhängig. Bei täglichem Konsum deutlich mehr.'],
+  ['Einen Cannabis-Entzug gibt es nicht.', false, 'Rund die Hälfte der regelmäßig Konsumierenden bekommt Entzugssymptome: Reizbarkeit, Unruhe, schlechter Schlaf.'],
+  ['Am härtesten sind meist die Tage 2 bis 6.', true, 'Dann sind die Symptome für viele am stärksten. Danach wird es spürbar leichter.'],
+  ['Wilde Träume nach dem Aufhören sind ein schlechtes Zeichen.', false, 'THC unterdrückt den Traumschlaf. Ohne holt das Gehirn ihn nach. Ein Zeichen, dass es sich erholt.'],
+  ['Schlafprobleme können ein paar Wochen dauern.', true, 'Schlaf braucht oft am längsten. Feste Zeiten und der Schlafmodus helfen.'],
+  ['Ein Ausrutscher heißt: alles umsonst.', false, 'Ausrutscher sind häufig. Entscheidend ist, wie schnell du weitermachst. Deine Tage bleiben.'],
+  ['Verlangen wird immer stärker, bis man nachgibt.', false, 'Verlangen kommt in Wellen und flacht meist nach einigen Minuten wieder ab.'],
+  ['Bewegung kann Entzug und Verlangen lindern.', true, 'Sport hebt die Stimmung, verbessert den Schlaf und lenkt ab. Schon 10 Minuten zählen.'],
+  ['Ein paar Bier statt Gras sind eine gute Lösung.', false, 'Das verschiebt das Problem nur. Alkohol senkt außerdem die Hemmschwelle für Rückfälle.'],
+  ['Mit Gras schlafe ich besser.', false, 'Einschlafen geht schneller, aber die Schlafqualität leidet und du brauchst immer mehr.'],
+  ['Nach ein paar Wochen ohne denken viele klarer.', true, 'Gedächtnis und Konzentration erholen sich bei vielen schon innerhalb weniger Wochen.'],
+  ['Wer aufhört, muss auch seine Freunde aufgeben.', false, 'Nicht unbedingt. Oft reicht es, andere Treffen vorzuschlagen und klar Nein zu sagen. Übe es im Nein-Training.']
+];

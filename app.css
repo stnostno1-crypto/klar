@@ -187,7 +187,7 @@ body.dim main{filter:brightness(.6)}
 .spark{display:block;width:120px;height:28px;margin-top:6px}
 input[type=range]{padding:0;border:0;background:none;accent-color:var(--g1);height:44px}
 .slot{display:grid;place-items:center;min-height:180px;margin:20px 0;padding:20px;border-radius:var(--r);background:var(--glass);border:1px solid var(--line);font-size:26px;font-weight:800;text-align:center;text-wrap:balance}
-.card.film{flex-direction:column;justify-content:space-between;min-height:300px;margin-top:10px;padding:28px 22px;text-align:left;align-items:flex-start;font-weight:400}
+.card.film{display:flex;flex-direction:column;justify-content:space-between;min-height:300px;margin-top:10px;padding:28px 22px;text-align:left;align-items:flex-start;font-weight:400}
 .card.film .big{font-size:28px}
 .msg{max-width:85%;margin:0 0 8px;padding:10px 14px;border-radius:18px 18px 18px 4px;background:var(--glass2);border:1px solid var(--line)}
 .msg.me{margin-left:auto;border-radius:18px 18px 4px 18px;background:rgba(52,211,153,.18);border-color:rgba(52,211,153,.35)}
@@ -209,3 +209,19 @@ input[type=range]{padding:0;border:0;background:none;accent-color:var(--g1);heig
 .sky circle{fill:#fff8e1;stroke:transparent;stroke-width:14;cursor:pointer;filter:drop-shadow(0 0 3px #fde68a)}
 .sky circle.new{fill:#fde68a;animation:glow 2.4s ease-in-out infinite}
 .sky circle.on{fill:var(--g1)}
+.phase,.orbwrap::before,.orbwrap::after{pointer-events:none}
+.hold{cursor:pointer;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+button.note{display:block;text-align:left;font-weight:400;min-height:0}
+.sand{display:block;width:100%;height:min(62vh,460px);border-radius:var(--r);background:#06080b;border:1px solid var(--line);touch-action:none}
+.grid{display:grid;gap:8px;margin:12px 0}
+.grid.g4{grid-template-columns:repeat(4,minmax(0,1fr))}.grid.g5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.cell{aspect-ratio:1;min-height:0;padding:0;border-radius:14px;background:var(--glass);transition:background .2s,transform .15s var(--ease)}
+.cell.lit{background:var(--grad);box-shadow:0 0 18px rgba(52,211,153,.6)}
+.cell.ok{background:rgba(52,211,153,.35);border-color:var(--g1)}
+.cell.miss{background:rgba(255,95,109,.3);border-color:var(--s1)}
+.cell.num{font-size:20px;font-weight:800}
+.cell.num.ok{opacity:.25}
+.cell.bad{animation:shake .3s}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.letter{white-space:pre-wrap;font-size:18px;line-height:1.6}
+.card.film.center{align-items:center;justify-content:center;text-align:center;min-height:220px}
