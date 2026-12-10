@@ -5,6 +5,7 @@ const V = 1, KEY = 'klar.v1';
 const TRIGGERS = ['Langeweile', 'Stress', 'Feierabend', 'Freunde', 'Müdigkeit', 'Schlaf', 'Ärger', 'Traurigkeit', 'Einsamkeit', 'Party', 'Gewohnheit'];
 const MOOD = ['mies', 'schlecht', 'okay', 'gut', 'super'];
 const CRAVE = ['keins', 'leicht', 'mittel', 'stark', 'heftig'];
+const SLEEP = ['mies', 'okay', 'gut'];
 const MILESTONES = [
   [1, 'Der erste Tag ist geschafft.'], [3, 'Drei Tage. Die härteste Phase liegt für viele jetzt hinter dir.'],
   [7, 'Eine ganze Woche. Das ist echte Stärke.'], [14, 'Zwei Wochen. Dein Körper stellt sich spürbar um.'],
@@ -12,7 +13,7 @@ const MILESTONES = [
   [90, 'Drei Monate. Ein riesiger Meilenstein.'], [180, 'Ein halbes Jahr. Wahnsinn.'], [365, 'Ein ganzes Jahr. Feier dich.']
 ];
 // Level steigen nur – nichts wird je abgezogen.
-const LEVELS = [[0, 'Samen'], [40, 'Keim'], [120, 'Spross'], [250, 'Pflänzchen'], [450, 'Pflanze'], [750, 'Knospe'], [1150, 'Blüte'], [1700, 'Strauch'], [2500, 'Baum'], [3600, 'Wald']];
+const LEVELS = [[0, 'Samen'], [40, 'Keim'], [120, 'Spross'], [250, 'Setzling'], [450, 'Staude'], [750, 'Strauch'], [1150, 'Bäumchen'], [1700, 'Baum'], [2500, 'Hain'], [3600, 'Wald']];
 const FIRST_WEEK = [
   ['vorrat', 'Vorräte und Zubehör entsorgt'], ['kontakte', 'Kontakte zum Kaufen gelöscht oder stummgeschaltet'],
   ['abende', 'Die nächsten Abende geplant'], ['person', 'Einer Vertrauensperson Bescheid gesagt'],
@@ -29,7 +30,7 @@ const LINKS = [
   ['drugcom.de mit „Quit the Shit“', 'https://www.drugcom.de/', 'Infos und Ausstiegsprogramm, kostenlos und anonym'],
   ['Caritas Schuldnerberatung online', 'https://www.caritas.de/hilfeundberatung/onlineberatung/schuldnerberatung/', 'kostenlos und anonym']
 ];
-const XP = { day: 20, craving: 25, checkin: 5, plan: 10, reason: 5, check: 10, session: 15, paid: 20 };
+const XP = { day: 20, craving: 25, checkin: 5, plan: 10, reason: 5, check: 10, session: 15, paid: 20, practice: 5 };
 const CRAVE_CAP = 3; // XP für höchstens 3 besiegte Verlangen pro Tag
 
 // ---------- Helfer ----------
@@ -61,7 +62,7 @@ const nm = (pre = ', ') => S?.name ? pre + esc(S.name) : '';
 // ---------- Daten ----------
 const fresh = () => ({
   v: V, setup: false, quitDate: today(), costPerDay: 0, goal: { label: '', amount: 0 },
-  name: '', speak: true, lockMin: 5, xpBest: 0, draft: null, reasons: [], plans: [], contacts: [], entries: [], checklist: {}, lastBackup: null, seen: [],
+  name: '', speak: true, lockMin: 5, xpBest: 0, draft: null, evening: null, seenIntro: false, reasons: [], plans: [], contacts: [], entries: [], checklist: {}, lastBackup: null, seen: [],
   distractions: ['10 Minuten rausgehen', 'Kalt duschen', 'Jemanden anrufen', 'Etwas essen oder trinken', 'Musik an und aufräumen']
 });
 const migrations = {}; // z. B. 1: d => ({ ...d, v: 2, neuesFeld: [] })
@@ -124,9 +125,10 @@ function stats() {
   const won = byType('craving').filter(e => e.after), checkins = byType('checkin').length; // nur zu Ende gebrachte SOS zählen
   const perDay = {}; for (const e of won) perDay[e.date] = Math.min(CRAVE_CAP, (perDay[e.date] || 0) + 1);
   const sessions = new Set(byType('session').map(e => e.date + e.part)).size;
+  const practiceDays = new Set(byType('practice').map(e => e.date)).size;
   const paidDays = new Set(byType('paid').map(e => e.date)).size, paid = byType('paid').reduce((n, e) => n + e.amount, 0);
   const raw = sessions * XP.session + free * XP.day + Object.values(perDay).reduce((a, b) => a + b, 0) * XP.craving + checkins * XP.checkin
-    + S.plans.length * XP.plan + Math.min(S.reasons.length, 5) * XP.reason + Object.values(S.checklist).filter(Boolean).length * XP.check + paidDays * XP.paid;
+    + S.plans.length * XP.plan + Math.min(S.reasons.length, 5) * XP.reason + Object.values(S.checklist).filter(Boolean).length * XP.check + paidDays * XP.paid + practiceDays * XP.practice;
   const xp = Math.max(raw, S.xpBest || 0); // XP sinken nie: der Höchststand bleibt
   if (xp > (S.xpBest || 0)) { S.xpBest = xp; save(); }
   const li = LEVELS.findLastIndex(([x]) => x <= xp);
@@ -167,7 +169,7 @@ function heute() {
   const s = stats();
   if (s.toStart > 0) return `<div class="top"><h1>${greet()}</h1></div>
     <div class="card hero">${plant(0)}<div class="mega gt">${s.toStart}</div><div class="sub">${s.toStart === 1 ? 'Tag' : 'Tage'} bis zu deinem Start</div></div>
-    <div class="note">Nutze die Zeit: Bereite unter Hilfe die „Erste Woche“ vor und leg unter Ich deine Wenn-Dann-Pläne an.</div>${reasonsCard()}`;
+    <a class="note block" href="#hilfe">Bis dahin: die <b>Erste Woche</b> vorbereiten →</a>${reasonsCard()}`;
   const next = MILESTONES.find(([d]) => d > s.free) || [s.free + 365];
   const prevD = [...MILESTONES].reverse().find(([d]) => d <= s.free)?.[0] || 0;
   const [lx, lname] = LEVELS[s.li], nl = LEVELS[s.li + 1];
@@ -184,9 +186,9 @@ function heute() {
     <div class="ticker">Aktuelle Runde <b id="tick">–</b></div>
   </div>
   ${progCard()}
+  ${eveningCard()}
   <div class="card"><div class="row"><b class="grow">${s.xp} XP</b><span class="mut">${nl ? `noch ${nl[0] - s.xp} bis ${nl[1]}` : 'Höchstes Level'}</span></div>
-    <div class="xp"><div class="bar" data-w="${nl ? (s.xp - lx) / (nl[0] - lx) * 100 : 100}"></div></div>
-    <div class="faint">XP gibt es für konsumfreie Tage, besiegtes Verlangen, Programm-Einheiten, Check-ins und Pläne. Sie gehen nie verloren.</div></div>
+    <div class="xp"><div class="bar" data-w="${nl ? (s.xp - lx) / (nl[0] - lx) * 100 : 100}"></div></div></div>
   <div class="tiles">
     <div class="card tile"><b class="gold" data-count="${s.saved}" data-eur="1">${eur(s.saved)}</b><span>nicht ausgegeben</span></div>
     <div class="card tile"><b class="gt" data-count="${s.cravings}">${s.cravings}</b><span>Verlangen besiegt</span></div>
@@ -196,27 +198,35 @@ function heute() {
   ${S.goal.amount > 0 ? goalCard(s) : ''}
   ${local(today()).getDay() === 0 ? '<a class="note block" href="#tagebuch"><b>Dein Wochenrückblick ist da.</b> Schau dir an, was diese Woche passiert ist →</a>' : ''}
   ${checkinCard(s.t)}
-  <div class="note">${s.lapsedToday ? '<b>Heute war ein Ausrutscher.</b> Morgen ist wieder Tag 1 deiner nächsten Runde. Deine Tage, XP und deine Pflanze bleiben.' : `<b>Tag ${s.streak + 1} ohne Konsum.</b> ${withdrawal(s.streak)}`}</div>
+  <div class="note">${s.lapsedToday ? '<b>Passiert.</b> Morgen startet die nächste Runde. Tage, XP und Pflanze bleiben.' : `<b>Tag ${s.streak + 1}.</b> ${withdrawal(s.streak)}`}</div>
   ${reasonsCard()}
   <p class="mut center">Dunkle Gedanken oder starke Angst? <a href="#hilfe">Hier gibt es sofort Hilfe.</a></p>`;
 }
 
 function withdrawal(d) {
-  if (d <= 1) return 'Entzugssymptome beginnen meist 1–2 Tage nach dem letzten Konsum: Reizbarkeit, Unruhe, schlechter Schlaf. Unangenehm, aber sie gehen vorbei.';
-  if (d <= 6) return 'Für viele sind die Tage 2 bis 6 die härtesten. Iss regelmäßig, beweg dich, plane die Abende und nutze SOS, wenn es drückt.';
-  if (d <= 13) return 'Die akuten Symptome klingen bei vielen jetzt ab. Schlaf und lebhafte Träume brauchen oft länger.';
-  if (d <= 27) return 'Schlafprobleme und intensive Träume können noch Wochen dauern. Das ist normal und gehört zur Umstellung.';
-  return 'Jetzt geht es weniger um Entzug und mehr um Gewohnheiten. Achte auf deine Auslöser und halte deine Wenn-Dann-Pläne aktuell.';
+  if (d <= 1) return 'Gereizt und unruhig? Das ist der Entzug. Er geht vorbei.';
+  if (d <= 6) return 'Die härtesten Tage. Plan die Abende, SOS ist da.';
+  if (d <= 13) return 'Das Gröbste klingt ab. Schlaf braucht länger.';
+  if (d <= 27) return 'Wilde Träume sind normal. Dein Kopf räumt auf.';
+  return 'Kein Entzug mehr, nur noch Gewohnheit. Und die änderst du gerade.';
 }
 function goalCard(s) {
   const ready = Math.max(0, Math.round(s.saved - s.paid));
   return `<div class="card"><div class="row"><b class="grow">${esc(S.goal.label || 'Sparziel')}</b><span class="mut">${eur(Math.min(s.paid, S.goal.amount))} / ${eur(S.goal.amount)} überwiesen</span></div>
     <div class="track"><div class="bar goldbar" data-w="${Math.min(100, s.paid / S.goal.amount * 100)}"></div></div>
     ${ready > 0 ? `<p class="mut">${eur(ready)} nicht ausgegeben und bereit zum Überweisen.</p>` : '<p class="faint">Alles Gesparte ist schon überwiesen. Stark.</p>'}
-    <form data-f="paid" class="row"><input name="amount" inputmode="decimal" placeholder="Betrag in €" value="${ready || ''}" class="grow" aria-label="Überwiesener Betrag"><button class="pri">Überwiesen ✓</button></form>
-    <p class="faint">Echte Überweisungen zählen: +${XP.paid} XP pro Tag mit Überweisung.</p></div>`;
+    <form data-f="paid" class="row"><input name="amount" inputmode="decimal" placeholder="Betrag in €" value="${ready || ''}" class="grow" aria-label="Überwiesener Betrag"><button class="pri">Überwiesen ✓</button></form></div>`;
 }
-const reasonsCard = () => S.reasons.length ? `<div class="card"><h2>Warum ich aufhöre</h2><ul>${S.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>` : '';
+// Jeden Tag ein anderer deiner Gründe
+const reasonsCard = () => S.reasons.length ? `<div class="card center"><div class="faint">Dein Warum</div><p class="big">${esc(S.reasons[days(S.quitDate, today()) % S.reasons.length] || S.reasons[0])}</p></div>` : '';
+function eveningCard() {
+  const h = new Date().getHours(); if (h >= DAY_START_H && h < 16) return '';
+  const e = S.evening?.date === today() ? S.evening : null;
+  if (!e) return `<form class="card" data-f="evening"><h2>Was machst du heute Abend?</h2><div class="chips">${EVENING.map((x, i) =>
+    `<input type="checkbox" name="e" value="${i}" id="ev${i}"><label for="ev${i}">${esc(x)}</label>`).join('')}</div><p></p><button class="pri full">Plan steht</button></form>`;
+  return `<div class="card"><div class="row"><h2 class="grow">Dein Abend</h2><span class="faint">${e.done.length}/${e.items.length}</span></div>
+    <div class="chips">${e.items.map((x, i) => `<button class="chip ${e.done.includes(i) ? 'on' : ''}" data-a="evedone" data-i="${i}">${e.done.includes(i) ? '✓ ' : ''}${esc(x)}</button>`).join('')}</div></div>`;
+}
 
 const radios = (name, labels, start = 1, cls = '', colored = false) => `<div class="chips ${cls}">${labels.map((l, i) =>
   `<input type="radio" name="${name}" id="${name}${i}" value="${i + start}"><label for="${name}${i}"${colored ? ` data-h="${hue(i, labels.length)}"` : ''}>${esc(l)}</label>`).join('')}</div>`;
@@ -224,12 +234,13 @@ const radios = (name, labels, start = 1, cls = '', colored = false) => `<div cla
 function checkinCard(t) {
   const c = byType('checkin').find(e => e.date === t);
   if (c) return `<div class="card"><div class="row"><b class="grow">Check-in erledigt <span class="gt">+${XP.checkin} XP</span></b><button class="link" data-a="uncheck">ändern</button></div>
-    <p class="mut">Stimmung ${MOOD[c.mood - 1]} · Verlangen ${CRAVE[c.craving - 1]}</p></div>`;
+    <p class="mut">Stimmung ${MOOD[c.mood - 1]} · Verlangen ${CRAVE[c.craving - 1]}${c.sleep ? ` · Schlaf ${SLEEP[c.sleep - 1]}` : ''}${c.dream ? ' · Kifftraum' : ''}</p></div>`;
   return `<form class="card" data-f="checkin"><h2>Wie geht's dir heute?</h2>
     <label>Stimmung</label>${radios('mood', MOOD, 1, 'mood', true).replace(/data-h="(\d+)"/g, (m, h) => `data-h="${150 - h}"`)}
     <label>Verlangen</label>${radios('craving', CRAVE, 1, 'mood', true)}
+    <label>Schlaf letzte Nacht</label><div class="row">${radios('sleep', SLEEP)}<span class="chips"><input type="checkbox" name="dream" id="dr"><label for="dr">Kifftraum</label></span></div>
     <p></p><button class="pri full">Check-in speichern · +${XP.checkin} XP</button>
-    <p class="mut center pad">Konsumiert? <a href="#ausrutscher">Ausrutscher eintragen</a>, ohne Schuld.</p></form>`;
+    <p class="mut center pad">Konsumiert? <a href="#ausrutscher">Eintragen</a></p></form>`;
 }
 
 // SOS: geführter Ablauf
@@ -243,12 +254,13 @@ function ownWords() {
 }
 function sos() {
   const st = sosS.step;
-  if (st === 'rate') return `<h1>Du schaffst das${nm()}.</h1><p class="mut">Wie stark ist das Verlangen gerade? Ein Tipp genügt.</p>${scale('before')}
+  if (st === 'rate') return `<h1>Du schaffst das${nm()}.</h1><p class="mut">Wie stark ist es gerade?</p>${scale('before')}
     <p class="faint center pad">1 = kaum · 10 = extrem</p>${lapseLink}`;
-  if (st === 'breathe') return `<h1>Du musst jetzt nichts entscheiden.</h1>
-    <p class="mut">Atme mit dem Orb. Verlangen kommt in Wellen und flaut wieder ab, auch ohne Konsum. Bleib ein paar Minuten.</p>
+  if (st === 'breathe') return `<h1>Atme mit${nm()}.</h1>
     <div class="orbwrap"><svg viewBox="0 0 270 270" aria-hidden="true"><circle class="bg" cx="135" cy="135" r="128"/><circle class="fg" id="prog" cx="135" cy="135" r="128" stroke-dasharray="804.2" stroke-dashoffset="804.2" transform="rotate(-90 135 135)"/></svg><div class="orb"></div><div class="phase" id="ph">Einatmen</div></div>
     <div class="timer" id="tm">0:00</div><p class="reason" id="rs"></p>
+    <div class="card"><div class="row"><span class="grow faint">Deine Welle · zieh mit, wie stark es ist</span><b id="wvv">${sosS.curve?.at(-1) ?? ''}</b></div>
+      ${wave(sosS.curve || [], 'wl')}<input type="range" id="wv" min="0" max="10" step="1" value="${sosS.curve?.at(-1) ?? 5}" aria-label="Wie stark gerade"></div>
     <button class="pri full" data-a="step" data-s="trigger">Weiter</button>${lapseLink}`;
   if (st === 'trigger') {
     const all = [...new Set([...TRIGGERS, ...S.plans.map(p => p.trigger)])];
@@ -258,23 +270,25 @@ function sos() {
     return `<h1>Was hat es ausgelöst?</h1>
       <div class="chips mb">${all.map(t => `<button class="chip ${t === sel ? 'on' : ''}" data-a="trig" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div>
       ${shown.length ? `${shown.map(p => `<div class="note"><span class="faint">${match.length ? 'Dein Plan dafür' : 'Dein Plan'}</span><br>Wenn <b>${esc(p.trigger)}</b>, dann ${esc(p.action)}</div>`).join('')}`
-        : '<p class="mut pad">Noch keine Wenn-Dann-Pläne. Leg unter Ich welche an, dann erscheinen sie hier.</p>'}
+        : ''}
+      <div class="row mb"><button class="grow" data-a="tool" data-id="film">Film zu Ende</button><button class="grow" data-a="tool" data-id="rad">Craving-Rad</button></div>
       <div class="card"><h2>Jetzt tun</h2>${S.distractions.map(d => `<p>${esc(d)}</p>`).join('')}</div>
       ${S.contacts.length ? `<div class="card"><h2>Anrufen</h2>${S.contacts.map(c => `<a class="tel" href="${telHref(c.phone)}"><span>${esc(c.name)}</span><b>${esc(c.phone)}</b></a>`).join('')}</div>` : ''}
       <button class="pri full" data-a="step" data-s="after">Weiter</button>${lapseLink}`;
   }
   if (st === 'after') return `<h1>Und jetzt?</h1><p class="mut">Wie stark ist das Verlangen jetzt?</p>${scale('after')}`;
   const e = S.entries.find(x => x.id === sosS.id) || {};
+  const peak = Math.max(...(e.curve || [e.before]));
   return `<div class="win gt">${e.after < e.before ? `${e.before} → ${e.after}` : 'Stark.'}</div>
-    <h1 class="center">${e.after < e.before ? `Welle geritten${nm()}. Geschafft.` : `Du hast nicht konsumiert${nm()}. Das zählt.`}</h1>
+    <h1 class="center">${e.after < e.before ? `Welle geritten${nm()}.` : `Hast's ausgesessen${nm()}. Respekt.`}</h1>
     <p class="center"><span class="xpgain">+${XP.craving} XP</span></p>
-    <p class="mut center">Jedes überstandene Verlangen macht das nächste leichter. Ist gespeichert.</p>
+    ${e.curve?.length > 2 ? `<div class="card">${wave(e.curve)}<p class="faint center">Gipfel ${peak}, jetzt ${e.after}. Jede Welle bricht.</p></div>` : ''}
     <div class="stack"><a class="btn pri full" href="#heute">Fertig</a><button class="full" data-a="step" data-s="breathe">Noch mal atmen</button></div>`;
 }
 
 function ausrutscher() {
-  return `<h1>${S.name ? esc(S.name) + ', ein' : 'Ein'} Ausrutscher ist ein Lernmoment, kein Neustart bei null.</h1>
-  <p class="mut">Deine konsumfreien Tage, XP und deine Pflanze bleiben. Schau nach vorn: Was hilft dir in den nächsten 24 Stunden?</p>
+  return `<h1>Passiert${nm()}. Weiter geht's.</h1>
+  <p class="mut">Tage, XP und Pflanze bleiben. Was hilft dir in den nächsten 24 Stunden?</p>
   <form class="card" data-f="lapse">
     <label for="ld">Wann?</label><input type="date" id="ld" name="date" value="${today()}" max="${today()}">
     <label>Auslöser</label>${radios('trigger', TRIGGERS, 0)}
@@ -294,13 +308,15 @@ function weekReview() {
   const avg = k => won.length ? (won.reduce((n, e) => n + e[k], 0) / won.length).toFixed(1).replace('.', ',') : '–';
   const trig = {}; for (const e of S.entries) if (inWeek(e) && e.trigger) trig[e.trigger] = (trig[e.trigger] || 0) + 1;
   const top = Object.entries(trig).sort((a, b) => b[1] - a[1])[0];
+  const ck = byType('checkin').filter(e => inWeek(e) && e.sleep), dreams = byType('checkin').filter(e => inWeek(e) && e.dream).length;
   const units = byType('session').filter(inWeek).length, paid = byType('paid').filter(inWeek).reduce((n, e) => n + e.amount, 0);
   return `<div class="card"><h2>Letzte 7 Tage</h2><div class="tiles">
     <div class="tile"><b class="gt">${Math.max(0, span - lapseDays)}/${span}</b><span>Tage konsumfrei</span></div>
     <div class="tile"><b class="gt">${won.length}</b><span>Verlangen besiegt${won.length ? ` (Ø ${avg('before')} → ${avg('after')})` : ''}</span></div>
     <div class="tile"><b>${units}</b><span>Programm-Einheiten</span></div>
     <div class="tile"><b class="gold">${eur(paid)}</b><span>überwiesen</span></div></div>
-    ${top ? `<p class="mut">Häufigster Auslöser: <b>${esc(top[0])}</b>. Hast du dafür einen Wenn-Dann-Plan?</p>` : ''}</div>`;
+    ${ck.length ? `<p class="mut">Schlaf meist <b>${SLEEP[Math.round(ck.reduce((n, e) => n + e.sleep, 0) / ck.length) - 1]}</b>${dreams ? ` · ${plural(dreams, 'Kifftraum', 'Kiffträume')}` : ''}</p>` : ''}
+    ${top ? `<p class="mut">Häufigster Auslöser: <b>${esc(top[0])}</b></p>` : ''}</div>`;
 }
 function tagebuch() {
   const counts = {};
@@ -314,21 +330,21 @@ function tagebuch() {
   ${rated.length ? `<div class="card center"><div class="faint">SOS senkt dein Verlangen im Schnitt</div><div class="win gt">${avg('before')} → ${avg('after')}</div></div>` : ''}
   ${top.length ? `<div class="card"><h2>Deine häufigsten Auslöser</h2>${top.map(([t, n]) => `
     <div class="row"><span class="grow">${esc(t)}</span><b>${n}</b></div><div class="track"><div class="bar" data-w="${n / top[0][1] * 100}"></div></div>`).join('')}
-    <p class="faint">Für deine Top-Auslöser lohnt sich ein Wenn-Dann-Plan unter Ich.</p></div>` : ''}
+    <button class="full" data-a="tool" data-id="kette">Kette knacken: Plan bauen</button></div>` : ''}
   <a class="btn full mb" href="#ausrutscher">Ausrutscher eintragen</a>
   <details class="card"><summary>Verlangen nachtragen</summary>
     <form data-f="craving"><label>Stärke</label>${radios('before', Array.from({ length: 10 }, (_, i) => String(i + 1)))}
     <label>Auslöser</label>${radios('trigger', TRIGGERS, 0)}
-    <label for="cn">Notiz</label><textarea id="cn" name="note"></textarea><p class="faint">XP gibt es für Verlangen, die du mit SOS durchstehst.</p><button class="pri full">Speichern</button></form>
+    <label for="cn">Notiz</label><textarea id="cn" name="note"></textarea><p></p><button class="pri full">Speichern</button></form>
   </details>
   ${list.length ? `<ul class="list card">${list.map(item).join('')}</ul>` : '<p class="mut pad">Noch keine Einträge. Sie entstehen beim Check-in, bei SOS und bei Ausrutschern.</p>'}`;
 }
 function item(e) {
-  const tag = { craving: ['Verlangen', ''], checkin: ['Check-in', 'check'], lapse: ['Ausrutscher', 'lapse'], session: [e.part === 'morning' ? 'Morgen' : 'Abend', 'check'], paid: ['Überwiesen', ''] }[e.type];
+  const tag = { craving: ['Verlangen', ''], checkin: ['Check-in', 'check'], lapse: ['Ausrutscher', 'lapse'], session: [e.part === 'morning' ? 'Morgen' : 'Abend', 'check'], paid: ['Überwiesen', ''], practice: ['Übung', 'check'] }[e.type] || [e.type, ''];
   const main = e.type === 'craving' ? `${e.before}${e.after ? ' → ' + e.after : ''} von 10`
-    : e.type === 'checkin' ? `Stimmung ${MOOD[e.mood - 1]}, Verlangen ${CRAVE[e.craving - 1]}` : e.type === 'session' ? `${e.name} · Tag ${e.day}` : e.type === 'paid' ? eur(e.amount) : '';
+    : e.type === 'checkin' ? `Stimmung ${MOOD[e.mood - 1]}, Verlangen ${CRAVE[e.craving - 1]}` : e.type === 'session' ? `${e.name} · Tag ${e.day}` : e.type === 'paid' ? eur(e.amount) : e.type === 'practice' ? e.name : '';
   return `<li><div class="grow"><div class="row"><span class="tag ${tag[1]}">${tag[0]}</span><span class="faint">${fmtAt(e.at)}</span></div>
-    <div>${esc(main)}${e.trigger ? ` · ${esc(e.trigger)}` : ''}</div>
+    <div>${esc(main)}${e.trigger ? ` · ${esc(e.trigger)}` : ''}</div>${e.curve?.length > 2 ? wave(e.curve, '', 'spark') : ''}
     ${e.note ? `<div class="mut">${esc(e.note)}</div>` : ''}${e.plan24 ? `<div class="mut">Plan: ${esc(e.plan24)}</div>` : ''}${(e.answers || []).filter(x => x.a).map(x => `<div class="qa"><div class="faint">${esc(x.q)}</div>${esc(x.a)}</div>`).join('')}</div>
     <button class="link danger" data-a="del" data-id="${esc(e.id)}" data-confirm="Sicher?">Löschen</button></li>`;
 }
@@ -340,25 +356,25 @@ function hilfe() {
     ${S.contacts.map(c => `<a class="tel" href="${telHref(c.phone)}"><span>${esc(c.name)}</span><b>${esc(c.phone)}</b></a>`).join('')}
   </div>
   <div class="card"><h2>Online</h2>${LINKS.map(([n, u, d]) => `<p><a href="${u}" target="_blank" rel="noopener">${esc(n)}</a><br><span class="faint">${esc(d)}</span></p>`).join('')}</div>
-  <div class="card"><h2>Wann du ärztliche Hilfe holen solltest</h2><ul>
+  <details class="card"><summary>Wann du ärztliche Hilfe holen solltest</summary><ul>
     <li>Gedanken, dir etwas anzutun: sofort 116 123 oder 112.</li>
     <li>Starke Angst, Panik, Verfolgungsgefühle oder Halluzinationen.</li>
     <li>Tiefe Niedergeschlagenheit, die nicht besser wird.</li>
     <li>Beschwerden, die nach 3 bis 4 Wochen nicht nachlassen.</li>
     <li>Wenn du auch Alkohol, Beruhigungsmittel oder andere Substanzen nimmst: nicht ohne ärztlichen Rat abrupt absetzen.</li></ul>
-    <p class="faint">Hausarztpraxis oder Suchtberatungsstelle sind gute erste Adressen. Klar ersetzt keine Beratung oder Behandlung.</p></div>
+    <p class="faint">Hausarztpraxis oder Suchtberatungsstelle sind gute erste Adressen. Klar ersetzt keine Beratung oder Behandlung.</p></details>
   <div class="card"><h2>Erste Woche <span class="gt">+${XP.check} XP je Punkt</span></h2>${FIRST_WEEK.map(([k, l]) => `<label class="check"><input type="checkbox" data-ck="${k}" ${S.checklist[k] ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div>
-  <div class="card"><h2>Entzug: was normal ist</h2>
+  <details class="card"><summary>Entzug: was normal ist</summary>
     <p>Etwa jede oder jeder Zweite, die regelmäßig konsumiert haben, bemerkt Entzugssymptome: Reizbarkeit, Unruhe, Angst, gedrückte Stimmung, Schlafprobleme, intensive Träume, weniger Appetit.</p>
     <p>Sie beginnen meist 1 bis 2 Tage nach dem letzten Konsum, sind um Tag 2 bis 6 am stärksten und klingen oft in 1 bis 2 Wochen ab, bei starkem Konsum auch erst nach 3 Wochen oder später. Schlaf und Träume brauchen oft am längsten.</p>
-    <p class="faint">Unangenehm, aber ein Zeichen, dass dein Körper sich umstellt.</p></div>
-  <div class="card"><h2>Besser schlafen</h2><ul>
+    <p class="faint">Unangenehm, aber ein Zeichen, dass dein Körper sich umstellt.</p></details>
+  <details class="card"><summary>Besser schlafen</summary><ul>
     <li>Feste Aufsteh- und Schlafenszeit, auch am Wochenende.</li>
     <li>Eine Stunde vor dem Schlafen Bildschirm aus.</li>
     <li>Ab Mittag kein Koffein, tagsüber bewegen, am besten draußen.</li>
     <li>Länger als 20 Minuten wach? Aufstehen, etwas Ruhiges tun, wieder hinlegen.</li>
     <li>Lebhafte Träume sind typisch und gehen vorbei.</li></ul>
-    <p class="faint">Schlechter Schlaf ist ein häufiger Grund für Rückfälle. Nimm ihn ernst.</p></div>`;
+    <p class="faint">Schlechter Schlaf ist ein häufiger Grund für Rückfälle. Probier den Schlafmodus unter Üben.</p></details>`;
 }
 
 const listEd = (k, title, rows, form) => `<div class="card"><h2>${title}</h2>
@@ -488,6 +504,15 @@ function progCard() {
     <h2>Woche ${w}: ${esc(wk.title)}</h2>
     <div class="row"><span class="chip ${m ? 'on' : ''}">Morgen${m ? ' ✓' : ''}</span><span class="chip ${e ? 'on' : ''}">Abend${e ? ' ✓' : ''}</span><span class="grow"></span>${open ? '<b class="gt">Jetzt starten →</b>' : ''}</div></a>`;
 }
+// Gute Dinge aus den Abend-Einheiten: jedes ein Stern
+const goodThings = () => byType('session').flatMap(e => (e.answers || []).filter(x => x.q === PROGRAM.eveningQ && x.a).flatMap(x => x.a.split('\n').filter(Boolean)));
+const rnd = i => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); }; // fester Zufall pro Stern
+function sky() {
+  const g = goodThings(); if (!g.length) return '';
+  return `<div class="card sky"><div class="row"><h2 class="grow">Dein Himmel</h2><span class="faint">${plural(g.length, 'gutes Ding', 'gute Dinge')}</span></div>
+    <svg viewBox="0 0 300 140" aria-hidden="true">${g.map((t, i) => `<circle cx="${(rnd(i) * 288 + 6).toFixed(1)}" cy="${(rnd(i + .5) * 128 + 6).toFixed(1)}" r="${(1.3 + rnd(i + .3) * 1.9).toFixed(1)}" data-a="star" data-i="${i}" class="${i >= g.length - 3 ? 'new' : ''}"/>`).join('')}</svg>
+    <p class="mut center" id="star">${esc(g[days(S.quitDate, today()) % g.length])}</p><p class="faint center">Tipp auf einen Stern.</p></div>`;
+}
 function programm() {
   if (prog) return player();
   const day = progDay(), w = weekOf(day), wk = PROGRAM.weeks[w - 1];
@@ -496,54 +521,87 @@ function programm() {
       <div class="row"><button class="${done ? '' : 'pri '}grow" data-a="pstart" data-p="${part}">${done ? 'Noch einmal' : 'Starten'} · +${XP.session} XP</button><button data-a="pstart" data-p="${part}" data-short="1">Kurz · 3 Min</button></div></div>`; };
   return `<h1>Dein Programm${nm()}</h1>
   <div class="card"><div class="row"><b class="grow">${day > 90 ? `Tag ${day} · Vertiefung` : `Tag ${day} von 90`}</b><span class="pill"><i></i>${phaseOf(w)}</span></div>
-    <div class="track"><div class="bar" data-w="${Math.min(100, day / 90 * 100)}"></div></div>
-    <h2>Woche ${w}: ${esc(wk.title)}</h2><p class="mut">${esc(wk.why)}</p></div>
-  ${day > 90 ? '<div class="note"><b>90 Tage geschafft.</b> Das Programm läuft als Vertiefung weiter: zuerst „Dranbleiben“, dann wiederholen sich die Wochen 3 bis 12.</div>' : ''}
+    <div class="path">${PROGRAM.weeks.slice(0, 12).map((x, i) => `<span class="${i + 1 === w ? 'cur' : i + 1 < w ? 'past' : ''}" title="${esc(x.title)}">${i + 1}</span>`).join('')}</div>
+    <h2>Woche ${w}: ${esc(wk.title)}</h2>
+    <details><summary>Warum diese Woche?</summary><p class="mut">${esc(wk.why)}</p></details></div>
   ${card('morning', 'Morgen')}${card('evening', 'Abend')}
-  <p class="faint pad">Verpasst? Kein Problem. Das Programm folgt deinem Startdatum, nicht deiner Serie. Mach einfach mit der heutigen Einheit weiter.</p>
-  <div class="card"><h2>Die 12 Wochen</h2><ul class="list weeks">${PROGRAM.weeks.slice(0, 12).map((x, i) => `<li class="${i + 1 === w ? 'cur' : i + 1 < w ? 'past' : ''}"><span class="wn">${i + 1}</span><span class="grow">${esc(x.title)}<br><span class="faint">${esc(x.morning.name)} · ${esc(x.evening.name)}</span></span></li>`).join('')}</ul></div>
+  ${sky()}
   <details class="card"><summary>Worauf das Programm beruht</summary>
     <p class="mut">Achtsamkeitsbasierte Rückfallprävention (MBRP), kognitive Verhaltenstherapie und Motivationsarbeit, wie sie Cochrane und das deutsche CANDIS-Programm für Cannabis empfehlen, ergänzt um ACT, Selbstmitgefühl, Verhaltensaktivierung und Schlaftraining.</p>
     ${PROGRAM.sources.map(([t, u]) => `<p><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a></p>`).join('')}</details>`;
 }
+// Übung aus der Bibliothek: dieselbe Abspiel-Logik, ohne Tagebuchfragen
+function buildLib(x) {
+  const steps = x.shuffle ? [[20, 'Leg dich hin. Zu jedem Wort stellst du dir ein Bild vor. Ohne Zusammenhang, ohne Mühe.'],
+    ...[...SHUFFLE].sort(() => Math.random() - .5).slice(0, 24).map(w => [18, w])] : x.steps;
+  return { kind: 'lib', part: 'lib', name: x.name, i: 0, left: 0, paused: false, spoken: false, answers: {},
+    steps: [...steps.map(([sec, cue]) => ({ k: 't', sec, cue })), { k: 'done' }] };
+}
+const vals = f => [...f.querySelectorAll('[data-draft]')].map(x => x.value).join('\n');
 function player() {
   const p = prog, st = p.steps[p.i], n = p.steps.length;
   const head = `<div class="row mb"><button class="link" data-a="pexit">${st.k === 'done' ? '' : 'Beenden'}</button><div class="grow"><div class="xp"><div class="bar" data-w="${p.i / (n - 1) * 100}"></div></div></div><button class="link" data-a="pvoice">${S.speak ? 'Vorlesen an' : 'Vorlesen aus'}</button></div>`;
   const it = p.part === 'evening' && intention();
-  if (st.k === 'intro') return head + `<div class="faint">Tag ${p.day} · Woche ${p.w} · ${p.part === 'morning' ? 'Morgen' : 'Abend'}</div><h1>${esc(p.name)}</h1>
-    ${it ? `<div class="note"><span class="faint">Deine Absicht heute Morgen</span><br>${esc(it)}</div>` : ''}<p class="mut">${esc(PROGRAM.weeks[p.w - 1].why)}</p><p class="mut">Die Anleitung läuft von selbst weiter und wird vorgelesen, ein sanfter Gong markiert jeden Schritt. So kannst du die Augen schließen.${p.short ? ' Kurzversion: etwa 3 Minuten, eine Frage.' : ''}</p>
+  if (st.k === 'intro') return head + `<div class="faint">Tag ${p.day} · Woche ${p.w} · ${p.part === 'morning' ? 'Morgen' : 'Abend'}${p.short ? ' · Kurz' : ''}</div><h1>${esc(p.name)}</h1>
+    ${it ? `<div class="note"><span class="faint">Deine Absicht heute Morgen</span><br>${esc(it)}</div>` : ''}
+    ${S.seenIntro ? '' : '<p class="mut">Läuft von selbst und wird vorgelesen. Ein Gong markiert jeden Schritt, Augen zu ist erlaubt.</p>'}
+    <details class="mb"><summary>Warum diese Übung?</summary><p class="mut">${esc(PROGRAM.weeks[p.w - 1].why)}</p></details>
     <button class="pri full" data-a="pnext">Los geht's</button>`;
   if (st.k === 't') return head + `<div class="orbwrap"><svg viewBox="0 0 270 270" aria-hidden="true"><circle class="bg" cx="135" cy="135" r="128"/><circle class="fg" id="prog" cx="135" cy="135" r="128" stroke-dasharray="${PC.toFixed(1)}" stroke-dashoffset="0" transform="rotate(-90 135 135)"/></svg><div class="orb"></div><div class="phase" id="pl"></div></div>
     <p class="reason cue">${esc(st.cue)}</p>
     <div class="row"><button class="grow" data-a="ppause" id="pp">${p.paused ? 'Weiter' : 'Pause'}</button><button class="grow" data-a="pnext">Überspringen</button></div>`;
-  if (st.k === 'q') return head + `<form data-f="panswer"><div class="faint">Tagebuch</div><h1>${esc(st.q)}</h1>
-    <textarea name="a" rows="6" placeholder="Schreib, was kommt." data-draft="1">${esc(p.answers[p.i] || '')}</textarea>
-    <p class="faint">Optional. Wird sofort verschlüsselt zwischengespeichert und landet am Ende in deinem Tagebuch.</p><button class="pri full">Weiter</button></form>`;
+  if (st.k === 'q') {
+    const three = st.q === PROGRAM.eveningQ, val = p.answers[p.i] || '', open = three || st.open || val;
+    return head + `<form data-f="panswer"><div class="faint">Tagebuch</div><h1>${esc(st.q)}</h1>
+    ${three ? ['Eins', 'Zwei', 'Drei'].map((ph, i) => `<input data-draft="1" class="mb" placeholder="${ph}" value="${esc(val.split('\n')[i] || '')}">`).join('') + '<p class="faint">Jedes wird ein Stern an deinem Himmel.</p>'
+      : open ? `<textarea name="a" rows="5" placeholder="Schreib, was kommt." data-draft="1">${esc(val)}</textarea><p></p>` : '<button type="button" class="full mb" data-a="pwrite">✎ Antwort schreiben</button>'}
+    <button class="pri full">Weiter</button></form>`;
+  }
+  if (p.kind === 'lib') return `<div class="win gt">✓</div><h1 class="center">${esc(p.name)}. Gut gemacht${nm()}.</h1>
+    <a class="btn pri full" href="#ueben" data-a="pexit">Fertig</a>`;
   return `<div class="win gt">+${XP.session} XP</div><h1 class="center">Stark${nm()}. ${p.part === 'morning' ? 'Dein Tag kann kommen.' : 'Gute Nacht.'}</h1>
-    <p class="mut center">Einheit ${esc(p.name)} geschafft. Deine Antworten findest du im Tagebuch.</p><a class="btn pri full" href="#heute" data-a="pexit">Fertig</a>`;
+    <a class="btn pri full" href="#heute" data-a="pexit">Fertig</a>`;
 }
-function say(text) {
+function say(text, rate = 0.92) {
   if (!S.speak || !window.speechSynthesis) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text), v = speechSynthesis.getVoices().find(x => x.lang.startsWith('de'));
-  u.lang = 'de-DE'; u.rate = 0.92; if (v) u.voice = v; speechSynthesis.speak(u);
+  u.lang = 'de-DE'; u.rate = rate; if (v) u.voice = v; speechSynthesis.speak(u);
 }
-function chime() {
+// ---------- Klang ----------
+function audio() {
+  if (navigator.audioSession) navigator.audioSession.type = 'playback'; // auch im Stumm-Modus hörbar (iOS)
+  ac ||= new (window.AudioContext || window.webkitAudioContext)();
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function tone(f0, f1, dur, vol = 0.18, att = 0.03) {
   try {
-    if (navigator.audioSession) navigator.audioSession.type = 'playback'; // Gong auch im Stumm-Modus (iOS)
-    ac ||= new (window.AudioContext || window.webkitAudioContext)();
-    const t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
-    o.type = 'sine'; o.frequency.setValueAtTime(528, t);
-    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.18, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
-    o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 2.3);
+    const a = audio(), t = a.currentTime, o = a.createOscillator(), g = a.createGain();
+    o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.05);
   } catch {}
 }
+const chime = () => tone(528, 528, 2.2);
+let noise = null;
+function noiseOn() { // braunes Rauschen, leise im Hintergrund
+  try {
+    const a = audio(), n = a.sampleRate * 2, buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+    let last = 0; for (let i = 0; i < n; i++) { last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02; d[i] = last * 3.5; }
+    const src = a.createBufferSource(), g = a.createGain(); src.buffer = buf; src.loop = true; g.gain.value = 0.35;
+    src.connect(g).connect(a.destination); src.start(); noise = src;
+  } catch {}
+}
+function noiseOff() { try { noise?.stop(); } catch {} noise = null; }
+const logPractice = name => { S.entries.push({ id: uid(), type: 'practice', at: nowIso(), date: today(), name }); save(); };
 function advance() {
   prog.i++; prog.left = 0; prog.spoken = false;
   if (prog.steps[prog.i].k === 'done') {
     const p = prog;
-    S.entries.push({ id: uid(), type: 'session', at: nowIso(), date: today(), part: p.part, day: p.day, w: p.w, name: p.name,
-      answers: p.steps.map((x, i) => x.k === 'q' ? { q: x.q, a: (p.answers[i] || '').trim() } : null).filter(Boolean) });
+    if (p.kind === 'lib') logPractice(p.name);
+    else S.entries.push({ id: uid(), type: 'session', at: nowIso(), date: today(), part: p.part, day: p.day, w: p.w, name: p.name,
+      answers: p.steps.map((x, i) => x.k === 'q' ? { q: x.q, a: (p.answers[i] || '').split('\n').map(l => l.trim()).filter(Boolean).join('\n') } : null).filter(Boolean) });
     clearTimeout(draftT); S.draft = null; save(); render(); confetti(); chime(); return;
   }
   render();
@@ -562,6 +620,108 @@ function runStep() {
   upd(); tick = setInterval(upd, 250);
   if (!prog.spoken) { prog.spoken = true; say(st.cue); }
   navigator.wakeLock?.request('screen').then(l => { wake = l; }, () => {});
+}
+
+
+// ---------- Üben: Werkzeuge und Meditationen ----------
+let mood = '', tool = null, curTool = null;
+const wave = (c, id = '', cls = 'wave') => `<svg class="${cls}" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><polyline ${id ? `id="${id}" ` : ''}points="${wavePts(c)}"/></svg>`;
+const wavePts = c => c.map((v, i) => `${(c.length > 1 ? i / (c.length - 1) * 100 : 0).toFixed(1)},${(38 - v * 3.6).toFixed(1)}`).join(' ');
+const opt = (k, list) => list.map(([v, l]) => `<button class="chip ${tool[k] === v ? 'on' : ''}" data-a="tset" data-k="${k}" data-v="${v}">${l}</button>`).join('');
+const pacerInit = () => ({ pat: 'seufzer', min: 3, tone: true, noise: false });
+function pacerView() {
+  const t = tool, [pname, , hint] = PACE[t.pat];
+  if (t.run) return `<h1 class="center">${pname}</h1><div class="orbwrap"><div class="orb paced" id="po"></div><div class="phase" id="ph"></div></div>
+    <div class="timer" id="tm"></div><p></p><button class="full" data-a="pstop">Stopp</button>`;
+  if (t.done) return `<div class="win gt">${t.breaths}</div><h1 class="center">Atemzüge. Ruhiger?</h1>
+    <div class="stack">${t.sleep ? '<button class="pri full" data-a="plib" data-id="shuffle">Weiter mit Kognitivem Shuffeln</button>' : ''}<button class="full" data-a="pgo">Noch mal</button></div>`;
+  return `<h1>${t.sleep ? 'Schlafmodus' : 'Atem-Pacer'}</h1>
+    <div class="chips">${opt('pat', Object.entries(PACE).map(([k, [n]]) => [k, n]))}</div><p class="faint pad">${hint}</p>
+    <div class="chips">${opt('min', [[1, '1 Min'], [3, '3 Min'], [5, '5 Min'], [10, '10 Min']])}</div><p></p>
+    <div class="chips">${['tone', 'noise'].map((k, i) => `<button class="chip ${t[k] ? 'on' : ''}" data-a="ttog" data-k="${k}">${['Ton', 'Rauschen'][i]}</button>`).join('')}</div><p></p>
+    <button class="pri full" data-a="pgo">Start</button>`;
+}
+function runPacer() {
+  const pat = PACE[tool.pat][1], end = tool.t0 + tool.min * 60e3, orb = $('#po'), ph = $('#ph'), tm = $('#tm');
+  const SC = { Ein: 1.45, Nachatmen: 1.6, Aus: 0.8 };
+  let i = -1, next = 0;
+  const upd = () => {
+    const now = Date.now(); if (!$('#po')) return;
+    if (now >= end) { clearInterval(tick); noiseOff(); tool.run = false; tool.done = true; logPractice(`Atem ${PACE[tool.pat][0]}`); chime(); render(); return; }
+    const s = Math.ceil((end - now) / 1000); tm.textContent = `${Math.floor(s / 60)}:${pad(s % 60)}`;
+    if (now < next) return;
+    i = (i + 1) % pat.length; const [lab, sec] = pat[i]; next = now + sec * 1000; ph.textContent = lab;
+    if (i === 0) tool.breaths++;
+    if (SC[lab]) { orb.style.transition = `transform ${sec}s ease-in-out`; orb.style.transform = `scale(${SC[lab]})`; }
+    if (tool.tone && lab !== 'Halten') tone(lab === 'Aus' ? 330 : 220, lab === 'Aus' ? 196 : 330, sec, 0.06, sec * 0.4);
+  };
+  upd(); tick = setInterval(upd, 100);
+  navigator.wakeLock?.request('screen').then(l => { wake = l; }, () => {});
+}
+function filmCards() {
+  const s = stats(), time = new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  return [`${time} Uhr. Der Gedanke: nur heute.`, `Du schreibst jemandem. Du fährst los.${S.costPerDay ? ` ${eur(S.costPerDay)} weg.` : ''}`,
+    'Der erste Zug. Zwanzig Minuten fühlt es sich an wie früher.', 'Dann: Couch, Handy, Snacks. Der Abend ist weg.',
+    'Morgen früh: schwerer Kopf. Und der Gedanke: Jetzt ist es eh egal.',
+    s.streak ? `Deine Runde von ${plural(s.streak, 'Tag', 'Tagen')} ist vorbei.` : 'Und morgen geht alles wieder von vorn los.',
+    ...(S.reasons.length ? [`Und das rückt wieder weiter weg: ${esc(S.reasons[0])}`] : [])];
+}
+const TOOLS = {
+  pacer: { icon: '◯', name: 'Atem-Pacer', sub: 'Atmen im Takt', tags: TAGS.map(([k]) => k), init: pacerInit, view: pacerView },
+  schlaf: { icon: '☾', name: 'Schlafmodus', sub: 'Dunkel, 4-7-8, Rauschen', tags: ['schlaf'], init: () => ({ ...pacerInit(), pat: 'schlaf', min: 5, noise: true, sleep: true }), view: pacerView },
+  rad: { icon: '✦', name: 'Craving-Rad', sub: 'Dreh, tu es, fertig', tags: ['verlangen', 'langeweile'], init: () => ({ left: 3, pick: '' }),
+    view: () => `<h1>Craving-Rad</h1><div class="slot" id="slot">${esc(tool.pick || '?')}</div>
+      ${tool.spin ? '' : `<div class="stack">${tool.pick ? '<button class="pri full" data-a="rdone">Mach ich</button>' : ''}${tool.left ? `<button class="full${tool.pick ? '' : ' pri'}" data-a="spin">${tool.pick ? `Neu drehen · noch ${tool.left}` : 'Drehen'}</button>` : ''}</div>`}` },
+  film: { icon: '▶', name: 'Film zu Ende', sub: 'Was nach dem ersten Zug kommt', tags: ['verlangen'], init: () => ({ i: 0 }),
+    view() {
+      const c = filmCards();
+      if (tool.i < c.length) return `<div class="faint">Spul den Film zu Ende · ${tool.i + 1}/${c.length}</div><button class="card film full" data-a="fnext"><span class="big">${c[tool.i]}</span><span class="faint">Tippen</span></button>`;
+      return `<h1>Oder du spulst zurück.</h1><div class="win gt">Tag ${stats().streak + 1}</div><p class="center mut">Morgen wachst du klar auf.</p>
+        <div class="stack"><a class="btn pri full" href="#sos">Zum SOS</a><button class="full" data-a="tclose">Zurück</button></div>`;
+    } },
+  nein: { icon: '✋', name: 'Nein-Training', sub: 'Absagen üben, bevor es zählt', tags: ['verlangen'], init: () => ({ sc: -1, r: 0, pick: null, hist: [] }),
+    view() {
+      const t = tool; if (t.sc < 0) return `<h1>Nein-Training</h1><div class="stack">${NEIN.map((x, i) => `<button class="full" data-a="nsc" data-i="${i}">${esc(x.t)}</button>`).join('')}</div>`;
+      const sc = NEIN[t.sc], chat = t.hist.map(([m, a]) => `<div class="msg">${esc(m)}</div><div class="msg me">${esc(a)}</div>`).join('');
+      if (t.r >= sc.rounds.length) { const pts = t.hist.reduce((n, h) => n + h[2], 0);
+        return `<h1>${esc(sc.t)}</h1>${chat}<div class="win gt">${pts}/6</div><p class="center mut">${pts >= 5 ? 'Klar und stark.' : pts >= 3 ? 'Solide. Beim nächsten Mal noch kürzer.' : 'Üb es noch mal. Es wird leichter.'}</p>
+          <div class="stack"><button class="pri full" data-a="nsc" data-i="${t.sc}">Noch mal</button><button class="full" data-a="tool" data-id="nein">Andere Szene</button></div>`; }
+      const rd = sc.rounds[t.r];
+      return `<div class="faint">${esc(sc.who)}</div>${chat}<div class="msg">${esc(rd.m)}</div>
+        ${t.pick ? `<div class="msg me">${esc(t.pick[0])}</div><div class="note fb${t.pick[1]}">${esc(t.pick[2])}</div><button class="pri full" data-a="nnext">Weiter</button>`
+          : `<div class="stack">${rd.o.map((o, i) => ({ o, i })).sort((a, b) => rnd(t.sc * 9 + t.r * 3 + a.i) - rnd(t.sc * 9 + t.r * 3 + b.i)).map(({ o, i }) => `<button class="full opt" data-a="nopt" data-i="${i}">${esc(o[0])}</button>`).join('')}</div>`}`;
+    } },
+  kette: { icon: '⛓', name: 'Kette knacken', sub: 'Vom Auslöser zum eigenen Plan', tags: ['verlangen'], init: () => ({ pick: [], weak: -1 }),
+    view() {
+      const t = tool, i = t.pick.length;
+      if (i < CHAIN.length) return `<div class="path">${CHAIN.map((c, j) => `<span class="${j < i ? 'past' : j === i ? 'cur' : ''}">${j + 1}</span>`).join('')}</div>
+        <div class="faint">${CHAIN[i].k}</div><h1>${CHAIN[i].q}</h1><div class="chips">${CHAIN[i].o.map(o => `<button class="chip" data-a="kpick" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`;
+      if (t.weak < 0) return `<h1>Wo reißt du die Kette?</h1><div class="chain">${CHAIN.map((c, j) => c.fix
+        ? `<button class="full" data-a="kweak" data-i="${j}"><span class="faint">${c.k}</span> ${esc(t.pick[j])}</button>` : `<div class="end"><span class="faint">${c.k}</span> ${esc(t.pick[j])}</div>`).join('')}</div>`;
+      return `<div class="faint">${CHAIN[t.weak].k}: ${esc(t.pick[t.weak])}</div><h1>Was machst du stattdessen?</h1>
+        <div class="stack">${CHAIN[t.weak].fix.map(f => `<button class="full" data-a="kfix" data-v="${esc(f)}">${esc(f)}</button>`).join('')}</div>
+        <form data-f="kfix" class="row"><input name="v" placeholder="Eigene Idee" required class="grow"><button class="pri">OK</button></form>`;
+    } },
+  fluss: { icon: '≈', name: 'Gedanken-Fluss', sub: 'Gedanken aufs Blatt, wegtreiben lassen', tags: ['angst', 'verlangen', 'schlaf'], init: () => ({ n: 0 }),
+    view: () => `<h1>Gedanken-Fluss</h1><div class="river" id="river"></div>
+      <form data-f="leaf" class="row"><input name="t" placeholder="Welcher Gedanke ist laut?" autocomplete="off" required class="grow"><button class="pri">Aufs Blatt</button></form>
+      <p class="faint center pad" id="lc">${tool.n ? `${tool.n} losgelassen` : 'Du musst ihn nicht wegmachen. Nur zuschauen.'}</p>` },
+  zaehlen: { icon: '10', name: 'Atemzählen', sub: 'Tippen bei jedem Ausatmen', tags: ['angst', 'schlaf', 'wut'], init: () => ({ n: 0, rounds: 0 }),
+    view: () => `<h1>Atemzählen</h1><p class="faint">Bei jedem Ausatmen tippen. Bei 10 von vorn.</p>
+      <button class="counter" data-a="zcount" id="zc">${tool.n || 'Tipp'}</button><p class="center mut" id="zr">${plural(tool.rounds, 'Runde', 'Runden')}</p>
+      <button class="link full" data-a="zlost">Verzählt? Einfach von vorn.</button>` },
+  plopp: { icon: '●', name: 'Plopp', sub: 'Hände beschäftigen', tags: ['langeweile', 'wut', 'angst'], init: () => ({}),
+    view: () => `<h1>Plopp</h1><div class="bubbles">${'<button class="bubble" data-a="plop" aria-label="Blase"></button>'.repeat(30)}</div>` }
+};
+function ueben() {
+  if (tool) return `<div class="row"><button class="link" data-a="tclose">← Üben</button></div>${TOOLS[tool.id].view()}`;
+  const fit = x => !mood || x.tags.includes(mood);
+  return `<h1>Üben</h1>
+  <div class="chips mb">${TAGS.map(([k, l]) => `<button class="chip ${k === mood ? 'on' : ''}" data-a="mood" data-v="${k}">${l}</button>`).join('')}</div>
+  <div class="tools">${Object.entries(TOOLS).filter(([, t]) => fit(t)).map(([id, t]) => `<button class="card tool" data-a="tool" data-id="${id}"><span class="ti">${t.icon}</span><b>${t.name}</b><span class="faint">${t.sub}</span></button>`).join('')}</div>
+  <h2 class="pad">Meditationen</h2>
+  <div class="card lib">${LIB.filter(fit).map(x => `<button class="lrow" data-a="plib" data-id="${x.id}"><span class="grow"><b>${esc(x.name)}</b><br><span class="faint">${esc(x.sub)}</span></span><span class="faint">${x.steps ? Math.round(x.steps.reduce((n, [t]) => n + t, 0) / 60) : x.shuffle ? 8 : 5} Min</span><span class="play">▶</span></button>`).join('')}</div>
+  <a class="note block" href="#hilfe"><b>Hilfe und Notfallnummern</b> →</a>`;
 }
 
 // ---------- Belohnungen ----------
@@ -603,10 +763,10 @@ function countUp() {
 const nowIso = () => new Date().toISOString();
 const go = h => { if (location.hash === h) render(); else location.hash = h; };
 const actions = {
-  before(d) { const e = { id: uid(), type: 'craving', at: nowIso(), date: today(), before: +d.n, after: null, trigger: '' }; S.entries.push(e); save(); sosS = { step: 'breathe', id: e.id }; render(); },
-  step(d) { sosS.step = d.s; if (d.s === 'breathe') sosS.t0 = 0; render(); },
+  before(d) { const e = { id: uid(), type: 'craving', at: nowIso(), date: today(), before: +d.n, after: null, trigger: '' }; S.entries.push(e); save(); sosS = { step: 'breathe', id: e.id, curve: [+d.n] }; render(); },
+  step(d) { const wv = $('#wv'); if (wv) sosS.curve.push(+wv.value); sosS.step = d.s; if (d.s === 'breathe') sosS.t0 = 0; render(); },
   trig(d) { sosS.trigger = d.v; const e = S.entries.find(x => x.id === sosS.id); if (e) { e.trigger = d.v; save(); } render(); },
-  after(d) { const e = S.entries.find(x => x.id === sosS.id); if (e) { e.after = +d.n; save(); } sosS.step = 'done'; render(); confetti(); },
+  after(d) { const e = S.entries.find(x => x.id === sosS.id); if (e) { e.after = +d.n; e.curve = [...(sosS.curve || [e.before]), +d.n]; save(); } sosS.step = 'done'; render(); confetti(); },
   uncheck() { S.entries = S.entries.filter(e => !(e.type === 'checkin' && e.date === today())); save(); render(); },
   del(d) { S.entries = S.entries.filter(e => e.id !== d.id); save(); render(); },
   rm(d) { S[d.k].splice(+d.i, 1); save(); render(); },
@@ -616,8 +776,57 @@ const actions = {
   pstart(d) { prog = buildSession(d.p, !!d.short); chime(); go('#programm'); },
   soslapse() { S.entries = S.entries.filter(e => !(e.id === sosS.id && !e.after)); save(); sosS = { step: 'rate' }; go('#ausrutscher'); },
   undoRestore() { const p = localStorage.getItem(PREV); if (!p) return; localStorage.setItem(EKEY, p); localStorage.removeItem(PREV); toast('Vorherige Daten zurückgeholt. Bitte entsperren.'); lock(); },
-  pnext() { advance(); },
-  pexit(d, el) { window.speechSynthesis?.cancel(); prog = null; const h = el.getAttribute('href'); if (h) go(h); else render(); },
+  pnext() { if (prog.steps[prog.i].k === 'intro' && !S.seenIntro) { S.seenIntro = true; save(); } advance(); },
+  pexit(d, el) { window.speechSynthesis?.cancel(); const h = el.getAttribute('href') || (prog?.kind === 'lib' ? '#ueben' : ''); prog = null; if (h) go(h); else render(); },
+  pwrite() { prog.steps[prog.i].open = true; render(); $('#view textarea')?.focus(); },
+  star(d, el) { $('#star').textContent = goodThings()[+d.i] || ''; for (const c of el.parentNode.children) c.classList.toggle('on', c === el); },
+  evedone(d) { const e = S.evening, i = +d.i; e.done = e.done.includes(i) ? e.done.filter(x => x !== i) : [...e.done, i]; save(); if (e.done.length === e.items.length) confetti(); render(); },
+  // Üben
+  mood(d) { mood = mood === d.v ? '' : d.v; render(); },
+  tool(d) { tool = { id: d.id, ...TOOLS[d.id].init() }; go('#ueben'); },
+  tclose() { tool = null; render(); },
+  tset(d) { tool[d.k] = d.k === 'min' ? +d.v : d.v; render(); },
+  ttog(d) { tool[d.k] = !tool[d.k]; render(); },
+  pgo() { Object.assign(tool, { run: true, done: false, t0: Date.now(), breaths: 0 }); audio(); if (tool.noise) noiseOn(); render(); },
+  pstop() { tool.run = false; render(); },
+  plib(d) {
+    const x = LIB.find(l => l.id === d.id);
+    if (x.pacer) { tool = { id: 'schlaf', ...TOOLS.schlaf.init() }; return go('#ueben'); }
+    prog = buildLib(x); chime(); say(prog.steps[0].cue); prog.spoken = true; go('#programm'); // erster Satz noch im Tipp, sonst schweigt iOS
+  },
+  spin() {
+    tool.left--; tool.spin = true; render();
+    const items = [...WHEEL, ...S.distractions], el = $('#slot'); let d = 40;
+    const step = () => {
+      if (!el.isConnected) return;
+      el.textContent = items[Math.floor(Math.random() * items.length)]; tone(700, 500, 0.05, 0.05);
+      d *= 1.12; if (d < 420) setTimeout(step, d); else { tool.pick = el.textContent; tool.spin = false; haptic(); render(); }
+    };
+    step();
+  },
+  rdone() { logPractice('Craving-Rad: ' + tool.pick); confetti(); toast('Los. Danach geht es dir besser.'); tool = null; render(); },
+  fnext() { tool.i++; render(); },
+  nsc(d) { tool = { id: 'nein', ...TOOLS.nein.init(), sc: +d.i }; render(); },
+  nopt(d) { tool.pick = NEIN[tool.sc].rounds[tool.r].o[+d.i]; if (tool.pick[1] === 2) tone(660, 880, 0.3, 0.08); render(); },
+  nnext() {
+    const sc = NEIN[tool.sc]; tool.hist.push([sc.rounds[tool.r].m, tool.pick[0], tool.pick[1]]); tool.r++; tool.pick = null;
+    if (tool.r >= sc.rounds.length) { logPractice('Nein-Training: ' + sc.t); confetti(); }
+    render();
+  },
+  kpick(d) { tool.pick.push(d.v); render(); },
+  kweak(d) { tool.weak = +d.i; render(); },
+  kfix(d) { chainPlan(d.v); },
+  zcount(d, el) {
+    tool.n++; if (tool.n >= 10) { tool.n = 0; tool.rounds++; chime(); } else tone(440, 440, 0.15, 0.04);
+    el.textContent = tool.n || '✓'; $('#zr').textContent = plural(tool.rounds, 'Runde', 'Runden');
+  },
+  zlost() { tool.n = 0; $('#zc').textContent = 'Tipp'; },
+  plop(d, el) {
+    if (el.classList.contains('pop')) return;
+    el.classList.add('pop'); tone(500 + Math.random() * 400, 150, 0.09, 0.12);
+    if (!document.querySelector('.bubble:not(.pop)')) setTimeout(render, 500);
+  },
+  leafgo(d, el) { el.classList.add('gone'); },
   ppause(d, el) { prog.paused = !prog.paused; el.textContent = prog.paused ? 'Weiter' : 'Pause'; if (prog.paused) window.speechSynthesis?.cancel(); },
   pvoice() { S.speak = !S.speak; save(); if (!S.speak) window.speechSynthesis?.cancel(); else if (prog) prog.spoken = false; render(); },
   export() {
@@ -629,6 +838,10 @@ const actions = {
     } else copyFallback(json);
   }
 };
+function chainPlan(action) {
+  S.plans.push({ id: uid(), trigger: tool.pick[0], action }); save();
+  toast(`+${XP.plan} XP · Plan gespeichert. Er taucht im SOS auf.`); confetti(); tool = null; render();
+}
 function backedUp(rerender) { S.lastBackup = today(); S.checklist.backup = true; save(); if (rerender) render(); }
 function copyFallback(json) {
   const ta = $('#exp'); ta.hidden = false; ta.value = json;
@@ -652,7 +865,7 @@ function applyRestore(d) {
 const forms = {
   checkin(v) {
     if (!v.mood || !v.craving) return toast('Bitte Stimmung und Verlangen wählen.');
-    S.entries.push({ id: uid(), type: 'checkin', at: nowIso(), date: today(), mood: +v.mood, craving: +v.craving }); save(); toast(`+${XP.checkin} XP · Danke fürs Einchecken`); render();
+    S.entries.push({ id: uid(), type: 'checkin', at: nowIso(), date: today(), mood: +v.mood, craving: +v.craving, ...(v.sleep ? { sleep: +v.sleep } : {}), ...(v.dream ? { dream: true } : {}) }); save(); toast(`+${XP.checkin} XP · Danke fürs Einchecken`); render();
   },
   lapse(v) {
     const date = isDate(v.date) && v.date <= today() ? v.date : today();
@@ -686,7 +899,20 @@ const forms = {
     save(); go('#heute');
   },
   importText(v) { restore(v.json); },
-  panswer(v) { prog.answers[prog.i] = v.a; advance(); },
+  panswer(v, f) { if (f.querySelector('[data-draft]')) prog.answers[prog.i] = vals(f); advance(); },
+  evening(v, f) {
+    const items = [...f.querySelectorAll('input:checked')].map(x => EVENING[x.value]);
+    if (!items.length) return toast('Wähl etwas aus.');
+    if (items.length > 3) return toast('Höchstens drei, damit es machbar bleibt.');
+    S.evening = { date: today(), items, done: [] }; save(); render();
+  },
+  kfix(v) { if (v.v.trim()) chainPlan(v.v.trim()); },
+  leaf(v, f) {
+    const t = v.t.trim(), river = $('#river'); if (!t || !river) return;
+    const el = document.createElement('div'); el.className = 'leaf'; el.dataset.a = 'leafgo'; el.textContent = t;
+    el.style.top = (6 + Math.random() * 60).toFixed(0) + '%'; el.addEventListener('animationend', () => el.remove());
+    river.append(el); tool.n++; $('#lc').textContent = `${tool.n} losgelassen`; say(`Ich habe den Gedanken: ${t}`, 0.8); f.reset();
+  },
   async restorePw(v, f) {
     f.querySelector('button').disabled = true;
     try { applyRestore((await unseal(v.pw, restorePending)).data); }
@@ -718,7 +944,7 @@ const forms = {
 };
 
 // ---------- Rendering ----------
-const views = { heute, sos, tagebuch, hilfe, ich, ausrutscher, programm };
+const views = { heute, sos, tagebuch, ueben, hilfe, ich, ausrutscher, programm };
 let cur = '', tick = 0, wake = null, day = today(), reloaded = false;
 function render() {
   clearInterval(tick); wake?.release().catch(() => {}); wake = null;
@@ -726,19 +952,22 @@ function render() {
   if (!key) r = envelope() ? 'lock' : 'newpw';
   else if (!S.setup) r = 'start'; else if (!S.name) r = 'name'; else if (!views[r]) r = 'heute';
   if (r === 'sos' && cur !== 'sos' && cur !== 'lock') sosS = { step: 'rate' }; // nach dem Entsperren geht SOS dort weiter, wo du warst
-  if (r !== 'programm' && prog) { prog.paused = true; window.speechSynthesis?.cancel(); }
-  const changed = r !== cur || r === 'sos' || r === 'programm'; cur = r; day = today();
+  if (r !== 'programm' && prog) { window.speechSynthesis?.cancel(); if (prog.kind === 'lib') prog = null; else prog.paused = true; }
+  if (!(r === 'ueben' && tool?.run)) noiseOff();
+  const changed = r !== cur || r === 'sos' || r === 'programm' || (r === 'ueben' && tool?.id !== curTool); cur = r; curTool = tool?.id; day = today();
   document.body.classList.toggle('nonav', !views[r]);
+  document.body.classList.toggle('dim', r === 'ueben' && !!tool?.sleep);
   const v = $('#view');
   v.classList.toggle('enter', changed);
   v.innerHTML = ({ start, lock: lockView, newpw: newPwView, name: nameView }[r] || views[r])();
   for (const el of v.querySelectorAll('[data-h]')) el.style.setProperty('--h', el.dataset.h);
   requestAnimationFrame(() => { for (const b of v.querySelectorAll('[data-w]')) b.style.width = Math.max(2, Math.min(100, +b.dataset.w)) + '%'; });
-  for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.tab === (r === 'programm' ? 'heute' : r));
+  for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.tab === ({ programm: prog?.kind === 'lib' ? 'ueben' : 'heute', hilfe: 'ueben' }[r] || r));
   if (changed) scrollTo(0, 0);
   if (r === 'heute') { if (changed) countUp(); live(); celebrate(); }
   if (r === 'sos' && sosS.step === 'breathe') breathe();
   if (r === 'programm' && prog?.steps[prog.i].k === 't') runStep();
+  if (r === 'ueben' && tool?.run) runPacer();
 }
 function live() {
   const s = stats(), el = $('#tick'); if (!el) return;
@@ -750,9 +979,12 @@ function live() {
 }
 function breathe() {
   const lines = [...S.reasons, ...ownWords(), 'Verlangen kommt in Wellen und geht wieder.', 'Du musst jetzt nichts entscheiden.'];
-  sosS.t0 ||= Date.now();
+  sosS.curve ||= [];
+  if (!sosS.t0) { sosS.t0 = Date.now(); sosS.n0 = sosS.curve.length; }
   const upd = () => {
     const s = Math.floor((Date.now() - sosS.t0) / 1000), tm = $('#tm'); if (!tm) return;
+    while (sosS.curve.length < sosS.n0 + Math.floor(s / 15)) sosS.curve.push(+$('#wv').value); // alle 15 Sekunden ein Punkt
+    drawWave();
     tm.textContent = `${Math.floor(s / 60)}:${pad(s % 60)}`;
     $('#ph').textContent = s % 10 < 4 ? 'Einatmen' : 'Ausatmen';
     $('#rs').textContent = lines[Math.floor(s / 8) % lines.length];
@@ -761,12 +993,13 @@ function breathe() {
   upd(); tick = setInterval(upd, 1000);
   navigator.wakeLock?.request('screen').then(l => { wake = l; }, () => {});
 }
+function drawWave() { const l = $('#wl'), wv = $('#wv'); if (l && wv) l.setAttribute('points', wavePts([...sosS.curve, +wv.value])); }
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('on'), 3000); }
 
 document.addEventListener('click', e => {
   if (e.target.closest('.haptic')) return;
   const tab = e.target.closest('.tabs a');
-  if (tab) { haptic(); if (tab.dataset.tab === cur) { e.preventDefault(); if (cur === 'sos') sosS = { step: 'rate' }; render(); } return; }
+  if (tab) { haptic(); if (tab.dataset.tab === 'ueben') tool = null; if (tab.dataset.tab === cur) { e.preventDefault(); if (cur === 'sos') sosS = { step: 'rate' }; render(); } return; }
   const el = e.target.closest('[data-a]'); if (!el) return;
   e.preventDefault(); haptic();
   if (el.dataset.confirm && !el.dataset.armed) {
@@ -779,11 +1012,15 @@ document.addEventListener('submit', e => {
   const f = e.target, fn = forms[f.dataset.f]; if (!fn) return;
   e.preventDefault(); haptic(); fn(Object.fromEntries(new FormData(f)), f);
 });
-document.addEventListener('input', e => { if (e.target.dataset.draft && prog) keepDraft(e.target.value); });
+document.addEventListener('input', e => {
+  const t = e.target;
+  if (t.dataset.draft && prog) keepDraft(vals(t.form));
+  if (t.id === 'wv') { $('#wvv').textContent = t.value; drawWave(); }
+});
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.type === 'radio') haptic();
-  if (t.dataset.draft && prog) keepDraft(t.value);
+  if (t.dataset.draft && prog) keepDraft(vals(t.form));
   if (t.dataset.ck) { S.checklist[t.dataset.ck] = t.checked; save(); haptic(); if (t.checked) toast(`+${XP.check} XP`); }
   if (t.id === 'imp' && t.files[0]) t.files[0].text().then(restore);
 });

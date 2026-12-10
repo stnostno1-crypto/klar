@@ -419,6 +419,153 @@ const PROGRAM = {
     ['Bowen et al. 2014, JAMA Psychiatry: Achtsamkeitsbasierte Rückfallprävention (MBRP)', 'https://pubmed.ncbi.nlm.nih.gov/24647726/'],
     ['Gates et al. 2016, Cochrane Review: Psychosoziale Interventionen bei Cannabisstörungen', 'https://www.cochrane.org/evidence/CD005336_psychosocial-interventions-cannabis-use-disorder'],
     ['CANDIS: kognitiv-verhaltenstherapeutisches Programm für Cannabisstörungen (TU Dresden)', 'https://clinicaltrials.gov/study/NCT00673647'],
-    ['Schlaf in den ersten Wochen der Cannabis-Abstinenz (2023)', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10691527/']
+    ['Schlaf in den ersten Wochen der Cannabis-Abstinenz (2023)', 'https://pmc.ncbi.nlm.nih.gov/articles/PMC10691527/'],
+    ['Balban et al. 2023, Cell Reports Medicine: Seufzer-Atmung senkt Stress am stärksten', 'https://pubmed.ncbi.nlm.nih.gov/36630953/']
   ]
 };
+
+// ---------- Üben: Material für die Werkzeuge ----------
+// Stimmungen, nach denen „Üben“ filtert
+const TAGS = [['verlangen', 'Verlangen'], ['schlaf', 'Schlaf'], ['angst', 'Angst'], ['langeweile', 'Langeweile'], ['wut', 'Wut'], ['einsam', 'Einsam']];
+
+// Atem-Pacer: [Name, [[Phase, Sekunden]], Hinweis]
+const PACE = {
+  seufzer: ['Seufzer', [['Ein', 2], ['Nachatmen', 1], ['Aus', 6]], 'Zweimal ein, lang aus. Senkt Stress am schnellsten.'],
+  ruhe: ['4-6', [['Ein', 4], ['Aus', 6]], 'Langes Ausatmen bremst den Puls.'],
+  box: ['Box', [['Ein', 4], ['Halten', 4], ['Aus', 4], ['Halten', 4]], 'Gleichmäßig, gut gegen Gedankenrasen.'],
+  schlaf: ['4-7-8', [['Ein', 4], ['Halten', 7], ['Aus', 8]], 'Zum Einschlafen.']
+};
+
+// Meditationsbibliothek: kurze, gesprochene Anleitungen [Sekunden, Satz]
+const LIB = [
+  { id: 'welle', name: 'Welle reiten', sub: 'Verlangen beobachten statt bekämpfen', tags: ['verlangen'], steps: [
+    [25, 'Setz dich hin. Du musst nichts tun und nichts entscheiden. Nur beobachten.'],
+    [40, 'Wo im Körper sitzt das Verlangen? Brust, Bauch, Hände, Mund?'],
+    [40, 'Wie fühlt es sich an? Druck, Ziehen, Unruhe? Gib ihm ein Wort.'],
+    [60, 'Atme dorthin. Das Gefühl ist eine Welle, dein Atem das Brett.'],
+    [60, 'Vielleicht steigt die Welle noch. Okay. Du bleibst oben.'],
+    [60, 'Merk, wie sie sich verändert. Nichts bleibt gleich.'],
+    [30, 'Die Welle wird kleiner. Du bist geritten, ohne zu konsumieren.']] },
+  { id: 'sinne', name: '5-4-3-2-1', sub: 'Mit allen Sinnen zurück ins Jetzt', tags: ['angst', 'verlangen'], steps: [
+    [30, 'Schau dich um. Fünf Dinge, die du siehst.'], [30, 'Vier Dinge, die du fühlst. Stoff, Boden, deine Hände.'],
+    [30, 'Drei Dinge, die du hörst.'], [25, 'Zwei Dinge, die du riechst.'], [20, 'Eine Sache, die du schmeckst.'],
+    [20, 'Du bist hier. In diesem Raum, in diesem Moment.']] },
+  { id: 'kalt', name: 'Kalte Hände', sub: 'Kälte bremst den Körper sofort', tags: ['verlangen', 'wut', 'angst'], steps: [
+    [15, 'Geh zum Waschbecken. Kaltes Wasser an.'], [40, 'Hände und Handgelenke unters kalte Wasser. Spür nur die Kälte.'],
+    [30, 'Kaltes Wasser ins Gesicht. Lang ausatmen.'], [25, 'Abtrocknen. Merk, wie der Puls ruhiger wird.']] },
+  { id: 'stopp', name: 'Stopp', sub: 'Wenn Wut übernehmen will', tags: ['wut'], steps: [
+    [20, 'Stopp. Halt an, was du gerade tust.'], [40, 'Drei langsame Atemzüge. Aus länger als ein.'],
+    [50, 'Wo sitzt die Wut im Körper? Was will sie dir sagen?'], [40, 'Was brauchst du gerade wirklich? Nicht die Wut, sondern du.'],
+    [30, 'Mach weiter. Mit einem Schritt, den du später gut findest.']] },
+  { id: 'herz', name: 'Hand aufs Herz', sub: 'Freundlich zu dir, wenn es schwer ist', tags: ['einsam', 'angst'], steps: [
+    [30, 'Eine Hand auf die Brust, eine auf den Bauch. Spür die Wärme.'], [40, 'Sag dir: Das ist gerade schwer.'],
+    [40, 'Anderen geht es auch so. Du bist damit nicht allein.'], [60, 'Ich darf freundlich zu mir sein. Atme in die Wärme deiner Hände.'],
+    [45, 'Was würdest du einem guten Freund jetzt sagen? Sag es dir selbst.'], [15, 'Bleib noch einen Moment so.']] },
+  { id: 'verbunden', name: 'Verbunden', sub: 'Gegen das Gefühl, allein zu sein', tags: ['einsam'], steps: [
+    [30, 'Denk an einen Menschen, der dir gut tut. Sieh ihn vor dir.'], [60, 'Wünsch ihm still: Mögest du gesund sein. Mögest du Ruhe finden.'],
+    [60, 'Jetzt dir selbst: Möge ich gesund sein. Möge ich Ruhe finden.'], [60, 'Denk an all die Menschen, die gerade auch aufhören. Es sind Tausende.'],
+    [60, 'Wünsch ihnen: Mögt ihr es schaffen.'], [30, 'Du gehörst dazu. Du bist nicht allein.']] },
+  { id: 'spaziergang', name: 'Neugier-Spaziergang', sub: 'Raus, langsam, alles neu sehen', tags: ['langeweile', 'verlangen'], steps: [
+    [60, 'Geh los, langsamer als sonst. Spür jeden Schritt.'], [120, 'Such fünf Farben, die dir sonst nicht auffallen.'],
+    [120, 'Was ist das leiseste Geräusch, das du findest?'], [120, 'Spür die Luft auf der Haut. Temperatur, Wind.'],
+    [90, 'Such etwas, das du auf diesem Weg noch nie bemerkt hast.'], [30, 'Bleib stehen. Drei Atemzüge. Dann zurück.']] },
+  { id: 'bissen', name: 'Ein Bissen', sub: 'Essen, als wäre es das erste Mal', tags: ['langeweile'], steps: [
+    [30, 'Nimm ein kleines Stück Essen. Eine Nuss, ein Stück Schokolade.'], [40, 'Schau es an, als hättest du so etwas nie gesehen.'],
+    [30, 'Riech daran. Was passiert im Mund?'], [40, 'Leg es auf die Zunge, ohne zu kauen.'],
+    [60, 'Jetzt ganz langsam kauen. Wie verändert sich der Geschmack?'], [30, 'Schluck bewusst. Spür nach.']] },
+  { id: 'geraeusche', name: 'Geräusche', sub: 'Hören, ohne zu bewerten', tags: ['angst', 'schlaf'], steps: [
+    [30, 'Augen zu. Lass die Ohren weit werden.'], [60, 'Hör auf die entferntesten Geräusche.'], [60, 'Jetzt die nahen. Im Raum, in deinem Körper.'],
+    [60, 'Lass Geräusche kommen und gehen, ohne sie zu benennen.'], [90, 'Gedanken sind auch nur Geräusche. Sie kommen, sie gehen.'],
+    [30, 'Spür die Stille zwischen den Geräuschen.']] },
+  { id: 'schuetteln', name: 'Schütteln und Landen', sub: 'Unruhe rausschütteln', tags: ['wut', 'angst', 'verlangen'], steps: [
+    [10, 'Steh auf.'], [45, 'Schüttel die Hände aus, dann Arme, dann Beine. Ruhig wild.'], [40, 'Jetzt den ganzen Körper. Leicht hüpfen, alles locker.'],
+    [15, 'Stopp. Steh still.'], [45, 'Spür das Kribbeln. Die Energie in dir.'], [15, 'Lang ausatmen. Gelandet.']] },
+  { id: 'baum', name: 'Baum', sub: 'Stehen bleiben, wenn es stürmt', tags: ['angst', 'verlangen'], steps: [
+    [30, 'Steh oder sitz aufrecht. Spür die Füße.'], [60, 'Aus deinen Füßen wachsen Wurzeln, tief in die Erde.'],
+    [60, 'Dein Rücken ist ein Stamm. Aufrecht, ruhig, getragen.'], [60, 'Gedanken und Gefühle sind Wind in den Blättern. Der Stamm bleibt.'],
+    [60, 'Lass ruhig Wind kommen. Ein Verlangen, eine Sorge. Du stehst.'], [60, 'Wie ein Baum. Jeden Tag ein Ring mehr.'], [20, 'Augen auf. Nimm die Ruhe mit.']] },
+  { id: 'stille', name: 'Stille', sub: '10 Minuten, Gong alle 2 Minuten', tags: ['angst'], steps: [
+    [15, 'Setz dich. Ab jetzt nur Stille und alle zwei Minuten ein Gong.'], [120, 'Stille.'], [120, 'Stille.'], [120, 'Stille.'], [120, 'Stille.'], [105, 'Stille.']] },
+  { id: 'shuffle', name: 'Kognitives Shuffeln', sub: 'Zufällige Bilder, bis der Kopf abschaltet', tags: ['schlaf'], shuffle: true },
+  { id: 'atem478', name: '4-7-8 Einschlafen', sub: 'Dunkel, langsam, mit Rauschen', tags: ['schlaf'], pacer: 'schlaf' }
+];
+// Wörter fürs kognitive Shuffeln: neutral, bildhaft, ohne Zusammenhang
+const SHUFFLE = ['Leuchtturm', 'Erdbeere', 'Fahrrad', 'Wolke', 'Teekanne', 'Giraffe', 'Bleistift', 'Brücke', 'Muschel', 'Kastanie', 'Zelt', 'Regenschirm',
+  'Kompass', 'Apfel', 'Segelboot', 'Feder', 'Laterne', 'Igel', 'Gitarre', 'Kerze', 'Pinguin', 'Schneeflocke', 'Treppe', 'Ananas', 'Ballon', 'Fuchs', 'Mühle', 'Tasse'];
+
+// Nein-Simulator: Szenen mit drei Runden, Antworten [Text, 0–2, Rückmeldung]
+const NEIN = [
+  { t: 'Der Kumpel', who: 'Kumpel', rounds: [
+    { m: 'Ey, kommst du später rum? Hab was richtig Gutes da.', o: [
+      ['Nee, ich hab aufgehört. Aber auf ne Runde Zocken hätte ich Bock.', 2, 'Klar und mit Alternative. So bleibt die Freundschaft, nicht das Kiffen.'],
+      ['Heute nicht, bin müde.', 1, 'Geht, aber eine Ausrede lädt zum Nachfragen morgen ein.'],
+      ['Mal sehen …', 0, '„Mal sehen“ hört er als Ja.']] },
+    { m: 'Aufgehört? Seit wann das denn. Einer geht doch immer.', o: [
+      ['Seit ein paar Wochen. Und genau „einer“ ist mein Problem.', 2, 'Ehrlich, ohne Rechtfertigung. Mehr musst du nicht erklären.'],
+      ['Lass mal, ist kompliziert.', 1, 'Okay, aber er wird weiter bohren.'],
+      ['Ja, vielleicht hast du recht …', 0, 'Hier kippt es. Du musst nicht überzeugt werden.']] },
+    { m: 'Alter, du bist langweilig geworden.', o: [
+      ['Kann sein. Fühlt sich trotzdem gut an. Zocken morgen?', 2, 'Humor plus Angebot. Du lässt dich nicht provozieren.'],
+      ['…', 1, 'Schweigen ist okay. Du schuldest niemandem eine Antwort.'],
+      ['Und du bist ein Arsch.', 0, 'Verständlich. Aber Streit ist ein klassischer Auslöser.']] }] },
+  { t: 'Die Party', who: 'Jemand auf der Party', rounds: [
+    { m: 'Hier, zieh mal.', o: [
+      ['Nein danke, bin raus.', 2, 'Kurz, klar, freundlich. Mehr braucht es nicht.'],
+      ['Später vielleicht.', 1, 'Verschiebt das Nein nur.'],
+      ['Ich halt ihn mal kurz.', 0, 'Ihn zu halten ist ein halber Zug. Lass ihn weitergehen.']] },
+    { m: 'Komm schon, ist doch Party.', o: [
+      ['Ja, und ich hab trotzdem Spaß. Ich hol mir was zu trinken.', 2, 'Du gehst aus der Situation raus. Genau richtig.'],
+      ['Ich muss morgen früh raus.', 1, 'Funktioniert, aber du musst dich nicht begründen.'],
+      ['Na gut, einmal.', 0, 'Hier beginnt „einmal“. Was hilft: weggehen.']] },
+    { m: 'Seit wann bist du so?', o: [
+      ['Seit es mir besser geht.', 2, 'Stark. Und wahr.'],
+      ['Weiß nicht, ist so ne Phase.', 1, 'Klein machen geht. Du darfst aber dazu stehen.'],
+      ['Ach egal, gib her.', 0, 'Gruppendruck ist echt. Nächstes Mal: früher gehen oder mit jemandem, der Bescheid weiß.']] }] },
+  { t: 'Der Dealer', who: 'Dealer', rounds: [
+    { m: 'Hab wieder was rein. Gleicher Preis wie immer.', o: [
+      ['Kein Bedarf mehr. Schreib mir bitte nicht mehr.', 2, 'Klar. Danach: Nummer blockieren.'],
+      ['Grad nicht, danke.', 1, '„Grad nicht“ heißt für ihn: später nochmal fragen.'],
+      ['Wie viel hast du?', 0, 'Nachfragen öffnet die Tür. Lieber gar nicht antworten.']] },
+    { m: 'Sicher? Hab auch Rabatt für dich.', o: [
+      ['Sicher.', 2, 'Ein Wort reicht.'],
+      ['Ich meld mich, wenn was ist.', 1, 'Lässt die Hintertür offen.'],
+      ['Wie viel Rabatt?', 0, 'Genau so fangen Rückfälle an. Nicht verhandeln.']] },
+    { m: 'Okay, meld dich einfach.', o: [
+      ['(Nummer blockieren)', 2, 'Bester Zug von allen. Mach es jetzt wirklich.'],
+      ['(nicht antworten)', 1, 'Gut. Noch besser: blockieren.'],
+      ['Mach ich.', 0, 'Lass es nicht so stehen. Blockieren ist kein Drama, sondern Schutz.']] }] },
+  { t: 'Die Stimme im Kopf', who: 'Deine innere Stimme', rounds: [
+    { m: 'Harter Tag. Du hast dir was verdient.', o: [
+      ['Stimmt. Einen guten Abend. Ohne.', 2, 'Du gibst dem Bedürfnis recht, aber nicht dem Mittel.'],
+      ['Halt die Klappe.', 1, 'Kämpfen kostet Kraft. Bemerken reicht: „Ah, der Gedanke wieder.“'],
+      ['Vielleicht hast du recht.', 0, 'Die Stimme klingt immer vernünftig. Hör sie, folg ihr nicht.']] },
+    { m: 'Nur heute. Morgen hörst du wieder auf.', o: [
+      ['Kenn ich. Ich spul den Film zu Ende.', 2, 'Genau. Morgen fühlt sich „nur heute“ ganz anders an.'],
+      ['Ich warte 20 Minuten und entscheide dann.', 1, 'Gut. Verlangen sinkt meist in dieser Zeit.'],
+      ['Einmal ist ja kein Rückfall.', 0, 'Einmal ist meistens der Anfang vom nächsten Mal.']] },
+    { m: 'Du hältst das eh nicht durch.', o: [
+      ['Ich muss nur heute durchhalten. Und heute schaffe ich.', 2, 'Ein Tag ist machbar. Daraus werden Wochen.'],
+      ['Mal sehen.', 1, 'Gib dir mehr Kredit. Du bist schon weit gekommen.'],
+      ['Stimmt wahrscheinlich.', 0, 'Das ist die Sucht, die spricht. Schau auf deine Tage.']] }] }
+];
+
+// Craving-Rad: kleine Sofort-Aktionen (dazu kommen deine eigenen unter Ich)
+const WHEEL = ['20 Liegestütze', 'Kalt duschen', 'Ein Glas Wasser, ganz langsam', '10 Minuten raus, egal wohin', 'Ein Lied laut mitsingen',
+  'Jemandem eine Sprachnachricht schicken', 'Eine Ecke aufräumen', 'Etwas Scharfes oder Saures essen', 'Zähne putzen', 'Fünfmal die Treppe hoch',
+  'Ein Foto von etwas Schönem machen', 'Seufzer-Atmung, 1 Minute'];
+
+// Ketten-Baukasten (Verhaltensanalyse): pro Glied Auswahl und Ideen, wie man es bricht
+const CHAIN = [
+  { k: 'Situation', q: 'Wann wird es eng?', o: ['Feierabend allein', 'Wochenende ohne Plan', 'Nach Streit', 'Freunde kiffen', 'Kann nicht schlafen', 'Stress bei der Arbeit'],
+    fix: ['Den Abend vorher planen', 'Nicht allein bleiben, jemanden treffen', 'Direkt nach Feierabend Sport'] },
+  { k: 'Gedanke', q: 'Was sagt dein Kopf dann?', o: ['Hab ich mir verdient', 'Nur einmal', 'Sonst halte ich das nicht aus', 'Ist eh egal', 'Sonst schlafe ich nicht'],
+    fix: ['Den Film zu Ende spielen', 'Den Gedanken nur bemerken: „Ah, der wieder“', 'Mir sagen: Einmal ist nie einmal'] },
+  { k: 'Gefühl', q: 'Was fühlst du?', o: ['Leere', 'Druck', 'Wut', 'Traurigkeit', 'Unruhe', 'Einsamkeit'],
+    fix: ['Welle reiten, 6 Minuten', 'Seufzer-Atmung', 'Jemanden anrufen'] },
+  { k: 'Handlung', q: 'Was tust du dann?', o: ['Dealer anschreiben', 'Zu Freunden fahren', 'Reste suchen', 'Rumsitzen und grübeln'],
+    fix: ['Nummer blockieren', '20 Minuten warten, dann neu entscheiden', 'Raus aus der Wohnung'] },
+  { k: 'Folge', q: 'Und am Ende?', o: ['Konsum', 'Schlechtes Gewissen', 'Abend verloren', 'Schlecht geschlafen'] }
+];
+
+// Abendplan: Ideen für den Abend
+const EVENING = ['Sport', 'Kochen', 'Freunde treffen', 'Spazieren', 'Serie mit Tee', 'Zocken', 'Lesen', 'Musik', 'Baden oder Duschen', 'Früh ins Bett', 'Aufräumen', 'Telefonieren'];
