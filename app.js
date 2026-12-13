@@ -186,19 +186,19 @@ function heute() {
     <div class="ticker">Aktuelle Runde <b id="tick">–</b></div>
   </div>
   ${S.letters.filter(l => l.open <= s.t && !l.read).map(l => `<button class="note block full" data-a="bopen" data-id="${l.id}"><b>✉ Ein Brief von dir ist da.</b> Geschrieben am ${fmtDay(l.date)} →</button>`).join('')}
+  ${checkinCard(s.t)}
+  <div class="tiles">
+    <a class="card tile" href="#verlauf" data-a="stat" data-k="geld"><b class="gold" data-count="${s.saved}" data-eur="1">${eur(s.saved)}</b><span>nicht ausgegeben ›</span></a>
+    <a class="card tile" href="#verlauf" data-a="stat" data-k="sos"><b class="gt" data-count="${s.cravings}">${s.cravings}</b><span>Verlangen besiegt ›</span></a>
+    <a class="card tile mini" href="#verlauf" data-a="stat" data-k="tage">${ring((s.free - prevD) / (next[0] - prevD))}<div><b>${next[0] - s.free}</b><span>bis Tag ${next[0]} ›</span></div></a>
+    <a class="card tile" href="#himmel"><b class="gold">★ ${goodThings().length}</b><span>Sterne am Himmel ›</span></a>
+  </div>
   ${progCard()}
   ${eveningCard()}
   <div class="card"><div class="row"><b class="grow">${s.xp} XP</b><span class="mut">${nl ? `noch ${nl[0] - s.xp} bis ${nl[1]}` : 'Höchstes Level'}</span></div>
     <div class="xp"><div class="bar" data-w="${nl ? (s.xp - lx) / (nl[0] - lx) * 100 : 100}"></div></div></div>
-  <div class="tiles">
-    <div class="card tile"><b class="gold" data-count="${s.saved}" data-eur="1">${eur(s.saved)}</b><span>nicht ausgegeben</span></div>
-    <div class="card tile"><b class="gt" data-count="${s.cravings}">${s.cravings}</b><span>Verlangen besiegt</span></div>
-    <div class="card tile mini">${ring((s.free - prevD) / (next[0] - prevD))}<div><b>${next[0] - s.free}</b><span>bis Tag ${next[0]}</span></div></div>
-    <div class="card tile"><b>${s.checkins}</b><span>Check-ins</span></div>
-  </div>
   ${S.goal.amount > 0 ? goalCard(s) : ''}
   ${local(today()).getDay() === 0 ? '<a class="note block" href="#tagebuch"><b>Dein Wochenrückblick ist da.</b> Schau dir an, was diese Woche passiert ist →</a>' : ''}
-  ${checkinCard(s.t)}
   <div class="note">${s.lapsedToday ? '<b>Passiert.</b> Morgen startet die nächste Runde. Tage, XP und Pflanze bleiben.' : `<b>Tag ${s.streak + 1}.</b> ${withdrawal(s.streak)}`}</div>
   ${reasonsCard()}
   <p class="mut center">Dunkle Gedanken oder starke Angst? <a href="#hilfe">Hier gibt es sofort Hilfe.</a></p>`;
@@ -213,10 +213,10 @@ function withdrawal(d) {
 }
 function goalCard(s) {
   const ready = Math.max(0, Math.round(s.saved - s.paid));
-  return `<div class="card"><div class="row"><b class="grow">${esc(S.goal.label || 'Sparziel')}</b><span class="mut">${eur(Math.min(s.paid, S.goal.amount))} / ${eur(S.goal.amount)} überwiesen</span></div>
-    <div class="track"><div class="bar goldbar" data-w="${Math.min(100, s.paid / S.goal.amount * 100)}"></div></div>
+  return `<details class="card"><summary><div class="grow"><div class="row"><b class="grow">${esc(S.goal.label || 'Sparziel')}</b><span class="mut">${eur(Math.min(s.paid, S.goal.amount))} / ${eur(S.goal.amount)}</span></div>
+    <div class="track"><div class="bar goldbar" data-w="${Math.min(100, s.paid / S.goal.amount * 100)}"></div></div></div></summary>
     ${ready > 0 ? `<p class="mut">${eur(ready)} nicht ausgegeben und bereit zum Überweisen.</p>` : '<p class="faint">Alles Gesparte ist schon überwiesen. Stark.</p>'}
-    <form data-f="paid" class="row"><input name="amount" inputmode="decimal" placeholder="Betrag in €" value="${ready || ''}" class="grow" aria-label="Überwiesener Betrag"><button class="pri">Überwiesen ✓</button></form></div>`;
+    <form data-f="paid" class="row"><input name="amount" inputmode="decimal" placeholder="Betrag in €" value="${ready || ''}" class="grow" aria-label="Überwiesener Betrag"><button class="pri">Überwiesen ✓</button></form></details>`;
 }
 // Jeden Tag ein anderer deiner Gründe
 const reasonsCard = () => S.reasons.length ? `<div class="card center"><div class="faint">Dein Warum</div><p class="big">${esc(S.reasons[days(S.quitDate, today()) % S.reasons.length] || S.reasons[0])}</p></div>` : '';
@@ -232,15 +232,20 @@ function eveningCard() {
 const radios = (name, labels, start = 1, cls = '', colored = false) => `<div class="chips ${cls}">${labels.map((l, i) =>
   `<input type="radio" name="${name}" id="${name}${i}" value="${i + start}"><label for="${name}${i}"${colored ? ` data-h="${hue(i, labels.length)}"` : ''}>${esc(l)}</label>`).join('')}</div>`;
 
+// Pflicht: morgens und abends einchecken. Der Abend-Check-in sammelt drei gute Dinge, jedes wird ein Stern.
+const partNow = () => { const h = new Date().getHours(); return h >= 16 || h < DAY_START_H ? 'evening' : 'morning'; };
+const checkinOf = (t, part) => byType('checkin').find(e => e.date === t && (e.part || 'morning') === part);
 function checkinCard(t) {
-  const c = byType('checkin').find(e => e.date === t);
-  if (c) return `<div class="card"><div class="row"><b class="grow">Check-in erledigt <span class="gt">+${XP.checkin} XP</span></b><button class="link" data-a="uncheck">ändern</button></div>
-    <p class="mut">Stimmung ${MOOD[c.mood - 1]} · Verlangen ${CRAVE[c.craving - 1]}${c.sleep ? ` · Schlaf ${SLEEP[c.sleep - 1]}` : ''}${c.dream ? ' · Kifftraum' : ''}</p></div>`;
-  return `<form class="card" data-f="checkin"><h2>Wie geht's dir heute?</h2>
-    <label>Stimmung</label>${radios('mood', MOOD, 1, 'mood', true).replace(/data-h="(\d+)"/g, (m, h) => `data-h="${150 - h}"`)}
+  const part = partNow(), ev = part === 'evening', c = checkinOf(t, part), m = checkinOf(t, 'morning'), e = checkinOf(t, 'evening');
+  const head = `<div class="row"><h2 class="grow">${ev ? 'Abend' : 'Morgen'}-Check-in</h2><span class="chip sm ${m ? 'on' : ''}">Morgen${m ? ' ✓' : ''}</span><span class="chip sm ${e ? 'on' : ''}">Abend${e ? ' ✓' : ''}</span></div>`;
+  if (c) return `<div class="card">${head}<div class="row"><p class="mut grow">Stimmung ${MOOD[c.mood - 1]} · Verlangen ${CRAVE[c.craving - 1]}${c.sleep ? ` · Schlaf ${SLEEP[c.sleep - 1]}` : ''}${c.dream ? ' · Kifftraum' : ''}</p><button class="link" data-a="uncheck" data-p="${part}">ändern</button></div>
+    ${c.good?.length ? `<a class="note block" href="#himmel">★ ${plural(c.good.length, 'neuer Stern', 'neue Sterne')} an deinem Himmel →</a>` : ''}</div>`;
+  return `<form class="card due" data-f="checkin" data-p="${part}">${head}
+    <label>Stimmung</label>${radios('mood', MOOD, 1, 'mood', true).replace(/data-h="(\d+)"/g, (x, h) => `data-h="${150 - h}"`)}
     <label>Verlangen</label>${radios('craving', CRAVE, 1, 'mood', true)}
-    <label>Schlaf letzte Nacht</label><div class="row">${radios('sleep', SLEEP)}<span class="chips"><input type="checkbox" name="dream" id="dr"><label for="dr">Kifftraum</label></span></div>
-    <p></p><button class="pri full">Check-in speichern · +${XP.checkin} XP</button>
+    ${ev ? `<label>Drei gute Dinge heute</label>${['Eins', 'Zwei', 'Drei'].map((ph, i) => `<input name="g${i}" class="mb" placeholder="${ph}" autocomplete="off">`).join('')}<p class="faint">Jedes wird ein Stern an deinem Himmel.</p>`
+      : `<label>Schlaf letzte Nacht</label><div class="row">${radios('sleep', SLEEP)}<span class="chips"><input type="checkbox" name="dream" id="dr"><label for="dr">Kifftraum</label></span></div><p></p>`}
+    <button class="pri full">Speichern · +${XP.checkin} XP</button>
     <p class="mut center pad">Konsumiert? <a href="#ausrutscher">Eintragen</a></p></form>`;
 }
 
@@ -311,13 +316,13 @@ function weekReview() {
   const top = Object.entries(trig).sort((a, b) => b[1] - a[1])[0];
   const ck = byType('checkin').filter(e => inWeek(e) && e.sleep), dreams = byType('checkin').filter(e => inWeek(e) && e.dream).length;
   const units = byType('session').filter(inWeek).length, paid = byType('paid').filter(inWeek).reduce((n, e) => n + e.amount, 0);
-  return `<div class="card"><h2>Letzte 7 Tage</h2><div class="tiles">
+  return `<details class="card"${local(t).getDay() === 0 ? ' open' : ''}><summary>Letzte 7 Tage</summary><div class="tiles">
     <div class="tile"><b class="gt">${Math.max(0, span - lapseDays)}/${span}</b><span>Tage konsumfrei</span></div>
     <div class="tile"><b class="gt">${won.length}</b><span>Verlangen besiegt${won.length ? ` (Ø ${avg('before')} → ${avg('after')})` : ''}</span></div>
     <div class="tile"><b>${units}</b><span>Programm-Einheiten</span></div>
     <div class="tile"><b class="gold">${eur(paid)}</b><span>überwiesen</span></div></div>
     ${ck.length ? `<p class="mut">Schlaf meist <b>${SLEEP[Math.round(ck.reduce((n, e) => n + e.sleep, 0) / ck.length) - 1]}</b>${dreams ? ` · ${plural(dreams, 'Kifftraum', 'Kiffträume')}` : ''}</p>` : ''}
-    ${top ? `<p class="mut">Häufigster Auslöser: <b>${esc(top[0])}</b></p>` : ''}</div>`;
+    ${top ? `<p class="mut">Häufigster Auslöser: <b>${esc(top[0])}</b></p>` : ''}</details>`;
 }
 function tagebuch() {
   const counts = {};
@@ -327,11 +332,12 @@ function tagebuch() {
   const avg = k => (rated.reduce((n, e) => n + e[k], 0) / rated.length).toFixed(1).replace('.', ',');
   const list = [...S.entries].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 200);
   return `<h1>Tagebuch</h1>
+  <div class="row mb"><a class="btn grow" href="#verlauf">Verlauf ›</a><a class="btn grow" href="#himmel">★ Himmel ›</a></div>
   ${weekReview()}
   ${rated.length ? `<div class="card center"><div class="faint">SOS senkt dein Verlangen im Schnitt</div><div class="win gt">${avg('before')} → ${avg('after')}</div></div>` : ''}
-  ${top.length ? `<div class="card"><h2>Deine häufigsten Auslöser</h2>${top.map(([t, n]) => `
+  ${top.length ? `<details class="card"><summary>Deine häufigsten Auslöser</summary>${top.map(([t, n]) => `
     <div class="row"><span class="grow">${esc(t)}</span><b>${n}</b></div><div class="track"><div class="bar" data-w="${n / top[0][1] * 100}"></div></div>`).join('')}
-    <button class="full" data-a="tool" data-id="kette">Kette knacken: Plan bauen</button></div>` : ''}
+    <button class="full" data-a="tool" data-id="kette">Kette knacken: Plan bauen</button></details>` : ''}
   <a class="btn full mb" href="#ausrutscher">Ausrutscher eintragen</a>
   <details class="card"><summary>Verlangen nachtragen</summary>
     <form data-f="craving"><label>Stärke</label>${radios('before', Array.from({ length: 10 }, (_, i) => String(i + 1)))}
@@ -364,7 +370,7 @@ function hilfe() {
     <li>Beschwerden, die nach 3 bis 4 Wochen nicht nachlassen.</li>
     <li>Wenn du auch Alkohol, Beruhigungsmittel oder andere Substanzen nimmst: nicht ohne ärztlichen Rat abrupt absetzen.</li></ul>
     <p class="faint">Hausarztpraxis oder Suchtberatungsstelle sind gute erste Adressen. Klar ersetzt keine Beratung oder Behandlung.</p></details>
-  <div class="card"><h2>Erste Woche <span class="gt">+${XP.check} XP je Punkt</span></h2>${FIRST_WEEK.map(([k, l]) => `<label class="check"><input type="checkbox" data-ck="${k}" ${S.checklist[k] ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</div>
+  <details class="card"><summary>Erste Woche <span class="faint">&nbsp;${FIRST_WEEK.filter(([k]) => S.checklist[k]).length}/${FIRST_WEEK.length}</span></summary>${FIRST_WEEK.map(([k, l]) => `<label class="check"><input type="checkbox" data-ck="${k}" ${S.checklist[k] ? 'checked' : ''}> ${esc(l)}</label>`).join('')}</details>
   <details class="card"><summary>Entzug: was normal ist</summary>
     <p>Etwa jede oder jeder Zweite, die regelmäßig konsumiert haben, bemerkt Entzugssymptome: Reizbarkeit, Unruhe, Angst, gedrückte Stimmung, Schlafprobleme, intensive Träume, weniger Appetit.</p>
     <p>Sie beginnen meist 1 bis 2 Tage nach dem letzten Konsum, sind um Tag 2 bis 6 am stärksten und klingen oft in 1 bis 2 Wochen ab, bei starkem Konsum auch erst nach 3 Wochen oder später. Schlaf und Träume brauchen oft am längsten.</p>
@@ -378,9 +384,9 @@ function hilfe() {
     <p class="faint">Schlechter Schlaf ist ein häufiger Grund für Rückfälle. Probier den Schlafmodus unter Üben.</p></details>`;
 }
 
-const listEd = (k, title, rows, form) => `<div class="card"><h2>${title}</h2>
+const listEd = (k, title, rows, form) => `<details class="card"><summary>${title}&nbsp;<span class="faint">${rows.length}</span></summary>
   ${rows.length ? `<ul class="list">${rows.map((r, i) => `<li><span class="grow">${r}</span><button class="link danger" data-a="rm" data-k="${k}" data-i="${i}">Entfernen</button></li>`).join('')}</ul>` : ''}
-  <form data-f="add" data-k="${k}">${form}<p></p><button class="full">Hinzufügen</button></form></div>`;
+  <form data-f="add" data-k="${k}">${form}<p></p><button class="full">Hinzufügen</button></form></details>`;
 
 function ich() {
   return `<h1>${S.name ? esc(S.name) : 'Ich'}</h1>
@@ -392,36 +398,36 @@ function ich() {
   ${listEd('contacts', 'Menschen, die ich anrufen kann', S.contacts.map(c => `${esc(c.name)} <span class="faint">${esc(c.phone)}</span>`),
     '<label for="cn2">Name</label><input id="cn2" name="name" required><label for="cp">Telefon</label><input id="cp" name="phone" type="tel" required>')}
   ${listEd('distractions', 'Was mir in akuten Momenten hilft', S.distractions.map(esc), '<input name="text" required placeholder="z. B. Liegestütze bis zur Erschöpfung">')}
-  <form class="card" data-f="settings"><h2>Einstellungen</h2>
+  <details class="card"><summary>Einstellungen</summary><form data-f="settings">
     <label for="snm">Dein Name</label><input id="snm" name="name" value="${esc(S.name)}" autocomplete="given-name">
     <label for="sq">Aufhör-Datum</label><input type="date" id="sq" name="quitDate" value="${S.quitDate}" required>
     <label for="sc">Ausgaben pro Tag vorher (€)</label><input id="sc" name="costPerDay" inputmode="decimal" value="${String(S.costPerDay).replace('.', ',')}">
     <label for="sg">Sparziel, z. B. Schulden abbauen</label><input id="sg" name="goalLabel" value="${esc(S.goal.label)}" placeholder="z. B. Ratenkredit">
     <label for="sa">Betrag (€)</label><input id="sa" name="goalAmount" inputmode="decimal" value="${S.goal.amount || ''}">
     <label>Automatisch sperren nach</label>${radios('lockMin', ['2 Min', '5 Min', '15 Min', '60 Min'], 0).replace(/value="(\d)"/g, (m, i) => `value="${[2, 5, 15, 60][i]}"${[2, 5, 15, 60][i] === S.lockMin ? ' checked' : ''}`)}
-    <p></p><button class="pri full">Speichern</button></form>
-  <div class="card"><h2>Backup</h2>
+    <p></p><button class="pri full">Speichern</button></form></details>
+  <details class="card"${S.lastBackup && days(S.lastBackup, today()) < 7 ? '' : ' open'}><summary>Backup</summary>
     <p class="mut">Deine Daten liegen nur auf diesem Gerät. Löschst du die App vom Home-Bildschirm, sind sie weg. Letztes Backup: ${S.lastBackup ? fmtDay(S.lastBackup) : 'noch keins'}.</p>
     <p class="faint">Das Backup ist mit deinem aktuellen Passwort verschlüsselt. Zum Wiederherstellen brauchst du das Passwort, das beim Sichern galt.</p>
     <button class="pri full" data-a="export">Backup sichern</button>
     <textarea id="exp" readonly hidden></textarea>
     ${importUi()}
     ${localStorage.getItem(PREV) ? '<p></p><button class="full" data-a="undoRestore" data-confirm="Aktuelle Daten verwerfen? Nochmal tippen">Letzte Wiederherstellung rückgängig</button>' : ''}
-  </div>
-  <div class="card"><h2>Erinnerungen</h2>
+  </details>
+  <details class="card"><summary>Erinnerungen</summary>
     <p class="mut">Ohne Server kann Klar keine Mitteilungen schicken. Das iPhone übernimmt das zuverlässig:</p>
-    <ol><li>Öffne die App <b>Erinnerungen</b> und lege „Klar: Morgen-Einheit“ an.</li>
+    <ol><li>Öffne die App <b>Erinnerungen</b> und lege „Klar: Morgen-Check-in“ an.</li>
     <li>Tippe auf ⓘ → Datum und Uhrzeit, z. B. 07:30 → Wiederholen: <b>Täglich</b>.</li>
-    <li>Dasselbe für „Klar: Abend-Einheit“, z. B. 21:30.</li></ol>
-    <p class="faint">Noch direkter: In der App <b>Kurzbefehle</b> unter Automation → Neue Automation → Tageszeit → „App öffnen“ → Klar wählen, falls Klar dort in der Liste steht.</p></div>
-  <form class="card" data-f="changePw"><input type="text" name="u" value="Klar" autocomplete="username" class="haptic" tabindex="-1" aria-hidden="true"><h2>Passwort</h2>
+    <li>Dasselbe für „Klar: Abend-Check-in“, z. B. 21:30.</li></ol>
+    <p class="faint">Noch direkter: In der App <b>Kurzbefehle</b> unter Automation → Neue Automation → Tageszeit → „App öffnen“ → Klar wählen, falls Klar dort in der Liste steht.</p></details>
+  <details class="card"><summary>Passwort</summary><form data-f="changePw"><input type="text" name="u" value="Klar" autocomplete="username" class="haptic" tabindex="-1" aria-hidden="true">
     <p class="mut">Deine Daten sind mit deinem Passwort verschlüsselt. Die App sperrt sich bei jedem Start und nach der eingestellten Zeit im Hintergrund. Tipp: Lass das iPhone das Passwort im Schlüsselbund sichern, dann entsperrst du mit Face ID.</p>
     <label for="op">Aktuelles Passwort</label><input type="password" id="op" name="old" autocomplete="current-password" required>
     <label for="np">Neues Passwort</label><input type="password" id="np" name="pw" autocomplete="new-password" minlength="8" required>
     <label for="np2">Neues Passwort wiederholen</label><input type="password" id="np2" name="pw2" autocomplete="new-password" minlength="8" required>
-    <p></p><button class="full">Passwort ändern</button><p></p><button class="full" type="button" data-a="lock">Jetzt sperren</button></form>
-  <div class="card"><h2>Alles löschen</h2><p class="mut">Entfernt alle Einträge und Einstellungen von diesem Gerät.</p>
-    <button class="full danger" data-a="wipe" data-confirm="Wirklich alles löschen? Nochmal tippen">Alle Daten löschen</button></div>
+    <p></p><button class="full">Passwort ändern</button><p></p><button class="full" type="button" data-a="lock">Jetzt sperren</button></form></details>
+  <details class="card"><summary>Alles löschen</summary><p class="mut">Entfernt alle Einträge und Einstellungen von diesem Gerät.</p>
+    <button class="full danger" data-a="wipe" data-confirm="Wirklich alles löschen? Nochmal tippen">Alle Daten löschen</button></details>
   <p class="faint center pad">Klar · keine Daten verlassen dein Gerät.</p>`;
 }
 const importUi = () => restorePending ? `<form data-f="restorePw"><label for="rpw">Passwort des Backups</label><input type="password" id="rpw" name="pw" autocomplete="current-password" required><p></p><button class="pri full">Backup entschlüsseln</button></form>`
@@ -490,7 +496,7 @@ function buildSession(part, short = false) {
   const draft = S.draft?.date === today() && S.draft.part === part ? S.draft.answers : {};
   return { part, day, w, short, name: pr.name, i: 0, left: 0, paused: false, spoken: false, answers: { ...draft },
     steps: [{ k: 'intro' }, ...pr.steps.map(([sec, cue]) => ({ k: 't', sec: Math.max(10, Math.round(sec * f)), cue })),
-      { k: 'q', q }, ...(short ? [] : [{ k: 'q', q: part === 'morning' ? PROGRAM.morningQ : PROGRAM.eveningQ }]), { k: 'done' }] };
+      { k: 'q', q }, ...(short || part === 'evening' ? [] : [{ k: 'q', q: PROGRAM.morningQ }]), { k: 'done' }] };
 }
 const intention = () => byType('session').filter(e => e.date === today() && e.part === 'morning').flatMap(e => e.answers).find(x => x.q === PROGRAM.morningQ && x.a)?.a;
 let draftT = 0;
@@ -499,14 +505,12 @@ function keepDraft(v) {
   clearTimeout(draftT); draftT = setTimeout(() => { if (!prog || !S) return; S.draft = { date: today(), part: prog.part, answers: prog.answers }; save(); }, 700);
 }
 function progCard() {
-  const day = progDay(), w = weekOf(day), wk = PROGRAM.weeks[w - 1], m = doneToday('morning'), e = doneToday('evening');
-  const h = new Date().getHours(), open = h >= 16 || h < DAY_START_H ? !e : !m;
-  return `<a class="card prog" href="#programm"><div class="faint">Dein Programm · ${day > 90 ? `Tag ${day}` : `Tag ${day} von 90`}</div>
-    <h2>Woche ${w}: ${esc(wk.title)}</h2>
-    <div class="row"><span class="chip ${m ? 'on' : ''}">Morgen${m ? ' ✓' : ''}</span><span class="chip ${e ? 'on' : ''}">Abend${e ? ' ✓' : ''}</span><span class="grow"></span>${open ? '<b class="gt">Jetzt starten →</b>' : ''}</div></a>`;
+  const part = partNow(), pr = PROGRAM.weeks[weekOf(progDay()) - 1][part], done = doneToday(part);
+  return `<a class="card prog slim" href="#programm"><div class="grow"><div class="faint">Optional · ${part === 'morning' ? 'Morgen' : 'Abend'}-Meditation · ${mins(pr)} Min</div><b>${esc(pr.name)}</b></div><span class="play">${done ? '✓' : '▶'}</span></a>`;
 }
-// Gute Dinge aus den Abend-Einheiten: jedes ein Stern
-const goodThings = () => byType('session').flatMap(e => (e.answers || []).filter(x => x.q === PROGRAM.eveningQ && x.a).flatMap(x => x.a.split('\n').filter(Boolean)));
+// Gute Dinge: aus dem Abend-Check-in (früher aus der Abend-Meditation), in zeitlicher Reihenfolge
+const goodThings = () => S.entries.filter(e => e.type === 'checkin' || e.type === 'session').sort((a, b) => a.at.localeCompare(b.at))
+  .flatMap(e => e.good || (e.answers || []).filter(x => x.q === PROGRAM.eveningQ && x.a).flatMap(x => x.a.split('\n').filter(Boolean)));
 const rnd = i => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); }; // fester Zufall pro Stern
 function sky() {
   const g = goodThings(); if (!g.length) return '';
@@ -526,7 +530,6 @@ function programm() {
     <h2>Woche ${w}: ${esc(wk.title)}</h2>
     <details><summary>Warum diese Woche?</summary><p class="mut">${esc(wk.why)}</p></details></div>
   ${card('morning', 'Morgen')}${card('evening', 'Abend')}
-  ${sky()}
   <details class="card"><summary>Worauf das Programm beruht</summary>
     <p class="mut">Achtsamkeitsbasierte Rückfallprävention (MBRP), kognitive Verhaltenstherapie und Motivationsarbeit, wie sie Cochrane und das deutsche CANDIS-Programm für Cannabis empfehlen, ergänzt um ACT, Selbstmitgefühl, Verhaltensaktivierung und Schlaftraining.</p>
     ${PROGRAM.sources.map(([t, u]) => `<p><a href="${u}" target="_blank" rel="noopener">${esc(t)}</a></p>`).join('')}</details>`;
@@ -552,10 +555,9 @@ function player() {
     <p class="reason cue">${esc(st.cue)}</p>
     <div class="row"><button class="grow" data-a="ppause" id="pp">${p.paused ? 'Weiter' : 'Pause'}</button><button class="grow" data-a="pnext">Überspringen</button></div>`;
   if (st.k === 'q') {
-    const three = st.q === PROGRAM.eveningQ, val = p.answers[p.i] || '', open = three || st.open || val;
+    const val = p.answers[p.i] || '', open = st.open || val;
     return head + `<form data-f="panswer"><div class="faint">Tagebuch</div><h1>${esc(st.q)}</h1>
-    ${three ? ['Eins', 'Zwei', 'Drei'].map((ph, i) => `<input data-draft="1" class="mb" placeholder="${ph}" value="${esc(val.split('\n')[i] || '')}">`).join('') + '<p class="faint">Jedes wird ein Stern an deinem Himmel.</p>'
-      : open ? `<textarea name="a" rows="5" placeholder="Schreib, was kommt." data-draft="1">${esc(val)}</textarea><p></p>` : '<button type="button" class="full mb" data-a="pwrite">✎ Antwort schreiben</button>'}
+    ${open ? `<textarea name="a" rows="5" placeholder="Schreib, was kommt." data-draft="1">${esc(val)}</textarea><p></p>` : '<button type="button" class="full mb" data-a="pwrite">✎ Antwort schreiben</button>'}
     <button class="pri full">Weiter</button></form>`;
   }
   if (p.kind === 'lib') return `<div class="win gt">✓</div><h1 class="center">${esc(p.name)}. Gut gemacht${nm()}.</h1>
@@ -623,6 +625,73 @@ function runStep() {
   navigator.wakeLock?.request('screen').then(l => { wake = l; }, () => {});
 }
 
+
+// ---------- Verlauf und Himmel ----------
+let statK = 'tage', chartData = null;
+const STATS = [['tage', 'Tage'], ['geld', 'Geld'], ['sos', 'Verlangen'], ['stimmung', 'Stimmung'], ['schlaf', 'Schlaf']];
+const avgOf = a => a.length ? a.reduce((n, x) => n + x, 0) / a.length : null;
+const dm = d => local(d).toLocaleDateString('de-DE', { day: 'numeric', month: 'short' });
+// Tageswerte seit dem Startdatum (höchstens die letzten 120 Tage)
+function series(k) {
+  const t = today(), n = Math.max(1, days(S.quitDate, t) + 1), lapse = new Set(byType('lapse').map(e => e.date));
+  const dates = Array.from({ length: n }, (_, i) => addDays(S.quitDate, i)).filter(d => d <= t).slice(-120);
+  const per = (type, f) => dates.map(d => [d, f(S.entries.filter(e => e.type === type && e.date === d))]);
+  if (k === 'tage' || k === 'geld') { let c = days(S.quitDate, dates[0]) - [...lapse].filter(d => d < dates[0] && d >= S.quitDate).length;
+    return dates.map(d => { if (d < t && !lapse.has(d)) c++; return [d, k === 'tage' ? c : c * S.costPerDay]; }); }
+  if (k === 'sos') return per('craving', a => a.filter(e => e.after).length);
+  if (k === 'stimmung') return per('checkin', a => avgOf(a.map(e => e.mood)));
+  return per('checkin', a => avgOf(a.filter(e => e.sleep).map(e => e.sleep)));
+}
+function chart(pts, { bar = false, min = 0, max, fmt = String, ticks }) {
+  const W = 320, H = 170, l = 34, r = 8, tp = 10, b = 22, n = pts.length;
+  max ??= Math.max(1, ...pts.map(([, v]) => v ?? 0)); ticks ??= [min, (min + max) / 2, max];
+  const x = i => bar ? l + (i + 0.5) * (W - l - r) / n : l + (n > 1 ? i / (n - 1) : 0.5) * (W - l - r), y = v => tp + (1 - (v - min) / (max - min || 1)) * (H - tp - b);
+  const grid = ticks.map(v => `<line x1="${l}" x2="${W - r}" y1="${y(v).toFixed(1)}" y2="${y(v).toFixed(1)}"/><text x="${l - 6}" y="${(y(v) + 4).toFixed(1)}" text-anchor="end">${fmt(v)}</text>`).join('');
+  let marks = '';
+  if (bar) { const bw = Math.max(2, (W - l - r) / n - 2);
+    marks = pts.map(([, v], i) => v ? `<rect x="${(x(i) - bw / 2).toFixed(1)}" y="${y(v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(min) - y(v)).toFixed(1)}" rx="${Math.min(4, bw / 2)}"/>` : '').join('');
+  } else {
+    const segs = []; let cur = [];
+    pts.forEach(([, v], i) => { if (v == null) { if (cur.length) segs.push(cur); cur = []; } else cur.push(`${x(i).toFixed(1)},${y(v).toFixed(1)}`); });
+    if (cur.length) segs.push(cur);
+    const sparse = pts.filter(([, v]) => v != null).length < 40;
+    marks = segs.map(sg => `<polyline points="${sg.join(' ')}"/>`).join('') + (sparse ? pts.map(([, v], i) => v == null ? '' : `<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="3.5"/>`).join('') : '');
+  }
+  chartData = { pts, fmt, x, y, W, l, r };
+  return `<svg class="chart${bar ? ' bars' : ''}" id="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Verlauf">${grid}
+    <text x="${l}" y="${H - 4}">${dm(pts[0][0])}</text><text x="${W - r}" y="${H - 4}" text-anchor="end">${dm(pts[n - 1][0])}</text>${marks}
+    <line id="cx" class="cx" x1="0" x2="0" y1="${tp}" y2="${H - b}" visibility="hidden"/><circle id="cd" class="cd" r="5" visibility="hidden"/></svg>`;
+}
+// Antippen oder Ziehen zeigt den Wert des Tages
+function readChart(e) {
+  const svg = $('#chart'); if (!svg || !chartData) return;
+  const { pts, fmt, x, y, W } = chartData, b = svg.getBoundingClientRect(), px = (e.clientX - b.left) / b.width * W;
+  let i = 0; pts.forEach((p, j) => { if (Math.abs(x(j) - px) < Math.abs(x(i) - px)) i = j; });
+  const [d, v] = pts[i], cx = $('#cx'), cd = $('#cd');
+  for (const a of ['x1', 'x2']) cx.setAttribute(a, x(i).toFixed(1)); cx.setAttribute('visibility', 'visible');
+  if (v != null) { cd.setAttribute('cx', x(i).toFixed(1)); cd.setAttribute('cy', y(v).toFixed(1)); cd.setAttribute('visibility', 'visible'); } else cd.setAttribute('visibility', 'hidden');
+  $('#ro').textContent = `${fmtDay(d)} · ${v == null ? 'kein Eintrag' : fmt(v)}`;
+}
+function verlauf() {
+  const s = stats(), pts = series(statK), vals = pts.map(([, v]) => v).filter(v => v != null), last7 = avgOf(pts.slice(-7).map(([, v]) => v).filter(v => v != null));
+  const one = v => v.toFixed(1).replace('.', ',');
+  const cfg = {
+    tage: [`${s.free}`, 'konsumfreie Tage', { fmt: v => String(Math.round(v)) }],
+    geld: [eur(s.saved), `nicht ausgegeben · ${eur(s.paid)} überwiesen`, { fmt: v => eur(v) }],
+    sos: [`${s.cravings}`, 'Verlangen mit SOS besiegt', { bar: true, fmt: v => String(Math.round(v)) }],
+    stimmung: [last7 ? MOOD[Math.round(last7) - 1] : '–', 'Stimmung, Schnitt der letzten 7 Tage', { min: 1, max: 5, ticks: [1, 3, 5], fmt: v => Number.isInteger(v) ? MOOD[v - 1] : one(v) }],
+    schlaf: [last7 ? SLEEP[Math.round(last7) - 1] : '–', 'Schlaf, Schnitt der letzten 7 Tage', { min: 1, max: 3, ticks: [1, 2, 3], fmt: v => Number.isInteger(v) ? SLEEP[v - 1] : one(v) }]
+  }[statK];
+  return `<div class="row"><a class="link" href="#heute">← Heute</a></div><h1>Verlauf</h1>
+  <div class="chips mb">${STATS.map(([k, l]) => `<button class="chip ${k === statK ? 'on' : ''}" data-a="stat" data-k="${k}">${l}</button>`).join('')}</div>
+  <div class="card"><div class="mega-s gt">${cfg[0]}</div><div class="mut">${cfg[1]}</div>
+    ${vals.length ? `${chart(pts, cfg[2])}<p class="faint center" id="ro">Tipp oder zieh übers Diagramm</p>` : '<p class="mut pad">Noch keine Daten. Sie entstehen mit deinen Check-ins.</p>'}</div>`;
+}
+function himmel() {
+  const g = goodThings();
+  return `<div class="row"><a class="link" href="#heute">← Heute</a></div><h1>Dein Himmel</h1>
+  ${g.length ? sky() : '<div class="card sky"><svg viewBox="0 0 300 140" aria-hidden="true"></svg><p class="mut center pad">Noch leer. Jeden Abend im Check-in werden drei gute Dinge zu Sternen.</p></div>'}`;
+}
 
 // ---------- Üben: Werkzeuge und Meditationen ----------
 let mood = '', tool = null, curTool = null;
@@ -845,7 +914,8 @@ const actions = {
   step(d) { const wv = $('#wv'); if (wv) sosS.curve.push(+wv.value); sosS.step = d.s; if (d.s === 'breathe') sosS.t0 = 0; render(); },
   trig(d) { sosS.trigger = d.v; const e = S.entries.find(x => x.id === sosS.id); if (e) { e.trigger = d.v; save(); } render(); },
   after(d) { const e = S.entries.find(x => x.id === sosS.id); if (e) { e.after = +d.n; e.curve = [...(sosS.curve || [e.before]), +d.n]; save(); } sosS.step = 'done'; render(); confetti(); },
-  uncheck() { S.entries = S.entries.filter(e => !(e.type === 'checkin' && e.date === today())); save(); render(); },
+  uncheck(d) { S.entries = S.entries.filter(e => !(e.type === 'checkin' && e.date === today() && (e.part || 'morning') === d.p)); save(); render(); },
+  stat(d) { statK = d.k; go('#verlauf'); },
   del(d) { S.entries = S.entries.filter(e => e.id !== d.id); save(); render(); },
   rm(d) { S[d.k].splice(+d.i, 1); save(); render(); },
   close(d, el) { el.closest('.overlay').remove(); celebrate(); },
@@ -966,9 +1036,12 @@ function applyRestore(d) {
   restorePending = null; S = d; save(); toast('Backup wiederhergestellt.'); go('#heute');
 }
 const forms = {
-  checkin(v) {
+  checkin(v, f) {
     if (!v.mood || !v.craving) return toast('Bitte Stimmung und Verlangen wählen.');
-    S.entries.push({ id: uid(), type: 'checkin', at: nowIso(), date: today(), mood: +v.mood, craving: +v.craving, ...(v.sleep ? { sleep: +v.sleep } : {}), ...(v.dream ? { dream: true } : {}) }); save(); toast(`+${XP.checkin} XP · Danke fürs Einchecken`); render();
+    const good = [v.g0, v.g1, v.g2].map(x => (x || '').trim()).filter(Boolean);
+    S.entries.push({ id: uid(), type: 'checkin', at: nowIso(), date: today(), part: f.dataset.p, mood: +v.mood, craving: +v.craving,
+      ...(v.sleep ? { sleep: +v.sleep } : {}), ...(v.dream ? { dream: true } : {}), ...(good.length ? { good } : {}) });
+    save(); toast(`+${XP.checkin} XP${good.length ? ` · ${plural(good.length, 'neuer Stern', 'neue Sterne')}` : ' · Danke fürs Einchecken'}`); if (good.length) confetti(); render();
   },
   lapse(v) {
     const date = isDate(v.date) && v.date <= today() ? v.date : today();
@@ -1052,7 +1125,7 @@ const forms = {
 };
 
 // ---------- Rendering ----------
-const views = { heute, sos, tagebuch, ueben, hilfe, ich, ausrutscher, programm };
+const views = { heute, sos, tagebuch, ueben, hilfe, ich, ausrutscher, programm, verlauf, himmel };
 let cur = '', tick = 0, wake = null, day = today(), reloaded = false;
 function render() {
   clearInterval(tick); wake?.release().catch(() => {}); wake = null;
@@ -1062,7 +1135,7 @@ function render() {
   if (r === 'sos' && cur !== 'sos' && cur !== 'lock') sosS = { step: 'rate' }; // nach dem Entsperren geht SOS dort weiter, wo du warst
   if (r !== 'programm' && prog) { window.speechSynthesis?.cancel(); if (prog.kind === 'lib') prog = null; else prog.paused = true; }
   if (!(r === 'ueben' && tool?.run)) noiseOff();
-  const changed = r !== cur || r === 'sos' || r === 'programm' || (r === 'ueben' && tool?.id !== curTool); cur = r; curTool = tool?.id; day = today();
+  const changed = r !== cur || r === 'sos' || r === 'programm' || r === 'verlauf' || (r === 'ueben' && tool?.id !== curTool); cur = r; curTool = tool?.id; day = today();
   document.body.classList.toggle('nonav', !views[r]);
   document.body.classList.toggle('dim', r === 'ueben' && !!tool?.sleep);
   const v = $('#view');
@@ -1070,7 +1143,7 @@ function render() {
   v.innerHTML = ({ start, lock: lockView, newpw: newPwView, name: nameView }[r] || views[r])();
   for (const el of v.querySelectorAll('[data-h]')) el.style.setProperty('--h', el.dataset.h);
   requestAnimationFrame(() => { for (const b of v.querySelectorAll('[data-w]')) b.style.width = Math.max(2, Math.min(100, +b.dataset.w)) + '%'; });
-  for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.tab === ({ programm: prog?.kind === 'lib' ? 'ueben' : 'heute', hilfe: 'ueben' }[r] || r));
+  for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.tab === ({ programm: prog?.kind === 'lib' ? 'ueben' : 'heute', hilfe: 'ueben', verlauf: 'heute', himmel: 'heute' }[r] || r));
   if (changed) scrollTo(0, 0);
   if (r === 'heute') { if (changed) countUp(); live(); celebrate(); }
   if (r === 'sos' && sosS.step === 'breathe') breathe();
@@ -1117,7 +1190,8 @@ document.addEventListener('click', e => {
   }
   actions[el.dataset.a]?.(el.dataset, el);
 });
-document.addEventListener('pointerdown', e => { if (e.target.closest('#hold')) { e.preventDefault(); hold(true); } });
+document.addEventListener('pointerdown', e => { if (e.target.closest('#hold')) { e.preventDefault(); hold(true); } if (e.target.closest('#chart')) readChart(e); });
+document.addEventListener('pointermove', e => { if (e.buttons && e.target.closest('#chart')) readChart(e); });
 for (const ev of ['pointerup', 'pointercancel']) document.addEventListener(ev, () => hold(false));
 document.addEventListener('submit', e => {
   const f = e.target, fn = forms[f.dataset.f]; if (!fn) return;

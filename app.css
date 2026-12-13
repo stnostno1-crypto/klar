@@ -225,3 +225,18 @@ button.note{display:block;text-align:left;font-weight:400;min-height:0}
 @keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .letter{white-space:pre-wrap;font-size:18px;line-height:1.6}
 .card.film.center{align-items:center;justify-content:center;text-align:center;min-height:220px}
+/* Verlauf, Himmel, Check-ins */
+a.tile{color:inherit;text-decoration:none}
+.chip.sm{min-height:30px;padding:3px 10px;font-size:12px}
+.card.due{border-color:rgba(52,211,153,.45);box-shadow:0 0 0 1px rgba(52,211,153,.15),0 10px 30px rgba(0,0,0,.35)}
+a.card.prog.slim{display:flex;align-items:center;gap:12px;background:var(--glass);border-color:var(--line)}
+.mega-s{font-size:44px;font-weight:800;letter-spacing:-.03em;line-height:1.1;font-variant-numeric:tabular-nums}
+.chart{display:block;width:100%;height:auto;margin:14px 0 4px;touch-action:pan-y;overflow:visible}
+.chart line{stroke:rgba(255,255,255,.08);stroke-width:1}
+.chart text{fill:var(--faint);font-size:10px;font-family:inherit}
+.chart polyline{fill:none;stroke:var(--g1);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.chart circle{fill:var(--g1);stroke:var(--bg);stroke-width:2}
+.chart rect{fill:var(--g1)}
+.chart .cx{stroke:var(--mut);stroke-dasharray:3 3}
+.chart .cd{fill:var(--ink);stroke:var(--g1);stroke-width:2}
+details>summary h2{margin:0}
