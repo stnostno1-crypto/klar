@@ -240,3 +240,12 @@ a.card.prog.slim{display:flex;align-items:center;gap:12px;background:var(--glass
 .chart .cx{stroke:var(--mut);stroke-dasharray:3 3}
 .chart .cd{fill:var(--ink);stroke:var(--g1);stroke-width:2}
 details>summary h2{margin:0}
+/* Essen */
+.meal{padding:9px 0;border-bottom:1px solid var(--line)}.meal:last-child{border-bottom:0}
+.meal .faint{display:block}
+.day{padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}.day:last-child{border-bottom:0}
+.day.cur b{color:var(--g1)}
+details.sub{margin:0;border-bottom:1px solid var(--line)}details.sub:last-child{border-bottom:0}
+details.sub summary{font-weight:600}
+.check .faint{white-space:nowrap;text-align:right}
+details.sub ol{font-weight:400}

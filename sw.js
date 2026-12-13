@@ -1,5 +1,5 @@
-const VERSION = 'klar-9';
-const FILES = ['./', 'index.html', 'app.css', 'program.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+const VERSION = 'klar-10';
+const FILES = ['./', 'index.html', 'app.css', 'program.js', 'essen.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION)

@@ -62,7 +62,7 @@ const nm = (pre = ', ') => S?.name ? pre + esc(S.name) : '';
 // ---------- Daten ----------
 const fresh = () => ({
   v: V, setup: false, quitDate: today(), costPerDay: 0, goal: { label: '', amount: 0 },
-  name: '', speak: true, lockMin: 5, xpBest: 0, draft: null, evening: null, seenIntro: false, values: [], letters: [], best: {}, reasons: [], plans: [], contacts: [], entries: [], checklist: {}, lastBackup: null, seen: [],
+  name: '', speak: true, lockMin: 5, xpBest: 0, draft: null, evening: null, seenIntro: false, values: [], letters: [], best: {}, shop: { week: '', done: [], base: [] }, reasons: [], plans: [], contacts: [], entries: [], checklist: {}, lastBackup: null, seen: [],
   distractions: ['10 Minuten rausgehen', 'Kalt duschen', 'Jemanden anrufen', 'Etwas essen oder trinken', 'Musik an und aufräumen']
 });
 const migrations = {}; // z. B. 1: d => ({ ...d, v: 2, neuesFeld: [] })
@@ -194,6 +194,7 @@ function heute() {
     <a class="card tile" href="#himmel"><b class="gold">★ ${goodThings().length}</b><span>Sterne am Himmel ›</span></a>
   </div>
   ${progCard()}
+  ${foodCard()}
   ${eveningCard()}
   <div class="card"><div class="row"><b class="grow">${s.xp} XP</b><span class="mut">${nl ? `noch ${nl[0] - s.xp} bis ${nl[1]}` : 'Höchstes Level'}</span></div>
     <div class="xp"><div class="bar" data-w="${nl ? (s.xp - lx) / (nl[0] - lx) * 100 : 100}"></div></div></div>
@@ -693,6 +694,43 @@ function himmel() {
   ${g.length ? sky() : '<div class="card sky"><svg viewBox="0 0 300 140" aria-hidden="true"></svg><p class="mut center pad">Noch leer. Jeden Abend im Check-in werden drei gute Dinge zu Sternen.</p></div>'}`;
 }
 
+// ---------- Essen: kleiner Bereich für den Ernährungsplan ----------
+const MEALS = ['Frühstück', 'Mittag', 'Abend', 'Snack'], WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+const wdOf = d => (local(d).getDay() + 6) % 7; // Mo = 0
+const monday = d => addDays(d, -wdOf(d));
+const foodWeek = d => Math.abs(Math.floor(days(FOOD.startA, monday(d)) / 7)) % 2 ? 'B' : 'A';
+const shopMonday = () => { const t = today(); return wdOf(t) >= 5 ? addDays(monday(t), 7) : monday(t); }; // ab Samstag: Einkauf für die kommende Woche
+let foodView = null;
+function foodCard() {
+  const t = today(), wd = wdOf(t), h = new Date().getHours(), i = h >= DAY_START_H && h < 10 ? 0 : h >= DAY_START_H && h < 15 ? 1 : 2;
+  return `<a class="card prog slim" href="#essen"><div class="grow"><div class="faint">Essen · ${MEALS[i]}${wd === 5 ? ' · Einkauf Aldi' : wd === 2 ? ' · Nachkauf Rewe' : ''}</div><b>${esc(FOOD.weeks[foodWeek(t)].days[wd][i])}</b></div><span class="play">›</span></a>`;
+}
+function essen() {
+  const t = today(), now = foodWeek(t), wk = foodView || now, W = FOOD.weeks[wk], wd = wdOf(t), cur = wk === now;
+  const sm = shopMonday(), sw = foodWeek(sm), done = S.shop.week === sm ? S.shop.done : [], list = FOOD.shop[sw];
+  const item = (x, i, k, on) => `<label class="check"><input type="checkbox" data-shop="${k}" value="${i}"${on ? ' checked' : ''}><span class="grow">${esc(x[0])}</span><span class="faint">${esc(x[1])}</span></label>`;
+  return `<div class="row"><a class="link" href="#heute">← Heute</a></div><h1>Essen</h1>
+  <div class="chips mb">${['A', 'B'].map(k => `<button class="chip ${k === wk ? 'on' : ''}" data-a="fweek" data-v="${k}">Woche ${k}${k === now ? ' · jetzt' : ''}</button>`).join('')}</div>
+  ${cur ? `<div class="card"><h2>Heute, ${WD[wd]}</h2>${W.days[wd].map((m, i) => `<div class="meal"><span class="faint">${MEALS[i]}</span>${esc(m)}</div>`).join('')}</div>` : ''}
+  <details class="card"${cur ? '' : ' open'}><summary>Woche ${wk}: ${esc(W.title)}</summary>${W.days.map((r, i) => `<div class="day${cur && i === wd ? ' cur' : ''}"><b>${WD[i]}</b>${r.map((m, j) => `<div><span class="faint">${MEALS[j]}:</span> ${esc(m)}</div>`).join('')}</div>`).join('')}</details>
+  <details class="card"${wd === 2 || wd >= 5 ? ' open' : ''}><summary>Einkauf für Woche ${sw}&nbsp;<span class="faint" id="shopn">${list.length - done.length} offen</span></summary>
+    ${['Aldi', 'Rewe'].map(st => `<div class="faint pad">${st === 'Aldi' ? 'Aldi, Samstag' : 'Rewe, Mittwoch'}</div>${list.map((x, i) => x[2] === st ? item(x, i, 'w', done.includes(i)) : '').join('')}`).join('')}
+    ${done.length ? '<button class="link" data-a="shopreset">Alle Haken entfernen</button>' : ''}</details>
+  <details class="card"><summary>Grundvorrat</summary><p class="faint">Einmal kaufen, danach nur nachkaufen, was leer ist.</p>${FOOD.base.map((x, i) => item(x, i, 'b', S.shop.base.includes(i))).join('')}</details>
+  <details class="card"><summary>Rezepte</summary>${FOOD.recipes.map(([n, st]) => `<details class="sub"><summary>${esc(n)}</summary><ol>${st.split('|').map(x => `<li>${esc(x)}</li>`).join('')}</ol></details>`).join('')}</details>
+  <details class="card"><summary>Die Regeln</summary><ul>${FOOD.rules.map(r => `<li>${esc(r)}</li>`).join('')}</ul></details>`;
+}
+function shopTick(el) {
+  const i = +el.value, sm = shopMonday();
+  if (el.dataset.shop === 'b') S.shop.base = el.checked ? [...S.shop.base, i] : S.shop.base.filter(x => x !== i);
+  else {
+    if (S.shop.week !== sm) S.shop = { ...S.shop, week: sm, done: [] }; // neue Woche, neue Liste
+    S.shop.done = el.checked ? [...S.shop.done, i] : S.shop.done.filter(x => x !== i);
+    const left = FOOD.shop[foodWeek(sm)].length - S.shop.done.length; $('#shopn').textContent = `${left} offen`; if (!left) confetti();
+  }
+  save(); haptic();
+}
+
 // ---------- Üben: Werkzeuge und Meditationen ----------
 let mood = '', tool = null, curTool = null;
 const wave = (c, id = '', cls = 'wave') => `<svg class="${cls}" viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><polyline ${id ? `id="${id}" ` : ''}points="${wavePts(c)}"/></svg>`;
@@ -916,6 +954,8 @@ const actions = {
   after(d) { const e = S.entries.find(x => x.id === sosS.id); if (e) { e.after = +d.n; e.curve = [...(sosS.curve || [e.before]), +d.n]; save(); } sosS.step = 'done'; render(); confetti(); },
   uncheck(d) { S.entries = S.entries.filter(e => !(e.type === 'checkin' && e.date === today() && (e.part || 'morning') === d.p)); save(); render(); },
   stat(d) { statK = d.k; go('#verlauf'); },
+  fweek(d) { foodView = d.v === foodWeek(today()) ? null : d.v; render(); },
+  shopreset() { S.shop.done = []; save(); render(); },
   del(d) { S.entries = S.entries.filter(e => e.id !== d.id); save(); render(); },
   rm(d) { S[d.k].splice(+d.i, 1); save(); render(); },
   close(d, el) { el.closest('.overlay').remove(); celebrate(); },
@@ -1125,7 +1165,7 @@ const forms = {
 };
 
 // ---------- Rendering ----------
-const views = { heute, sos, tagebuch, ueben, hilfe, ich, ausrutscher, programm, verlauf, himmel };
+const views = { heute, sos, tagebuch, ueben, hilfe, ich, ausrutscher, programm, verlauf, himmel, essen };
 let cur = '', tick = 0, wake = null, day = today(), reloaded = false;
 function render() {
   clearInterval(tick); wake?.release().catch(() => {}); wake = null;
@@ -1143,7 +1183,7 @@ function render() {
   v.innerHTML = ({ start, lock: lockView, newpw: newPwView, name: nameView }[r] || views[r])();
   for (const el of v.querySelectorAll('[data-h]')) el.style.setProperty('--h', el.dataset.h);
   requestAnimationFrame(() => { for (const b of v.querySelectorAll('[data-w]')) b.style.width = Math.max(2, Math.min(100, +b.dataset.w)) + '%'; });
-  for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.tab === ({ programm: prog?.kind === 'lib' ? 'ueben' : 'heute', hilfe: 'ueben', verlauf: 'heute', himmel: 'heute' }[r] || r));
+  for (const a of document.querySelectorAll('.tabs a')) a.classList.toggle('on', a.dataset.tab === ({ programm: prog?.kind === 'lib' ? 'ueben' : 'heute', hilfe: 'ueben', verlauf: 'heute', himmel: 'heute', essen: 'heute' }[r] || r));
   if (changed) scrollTo(0, 0);
   if (r === 'heute') { if (changed) countUp(); live(); celebrate(); }
   if (r === 'sos' && sosS.step === 'breathe') breathe();
@@ -1206,6 +1246,7 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.type === 'radio') haptic();
   if (t.dataset.draft && prog) keepDraft(vals(t.form));
+  if (t.dataset.shop) shopTick(t);
   if (t.dataset.ck) { S.checklist[t.dataset.ck] = t.checked; save(); haptic(); if (t.checked) toast(`+${XP.check} XP`); }
   if (t.id === 'imp' && t.files[0]) t.files[0].text().then(restore);
 });
