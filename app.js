@@ -47,6 +47,8 @@ const days = (a, b) => Math.round((utc(b) - utc(a)) / 864e5);
 const addDays = (s, n) => new Date(utc(s) + n * 864e5).toISOString().slice(0, 10);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const num = v => Math.max(0, parseFloat(String(v ?? '').replace(',', '.')) || 0);
+const perDay = month => num(month) * 12 / 365; // Monatsbetrag → Tagesbetrag (ein Jahr hat 365, nicht 360 Tage)
+const eur2 = n => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n);
 const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
 const eur = n => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 }).format(n);
 const fmtDay = s => local(s).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -412,7 +414,8 @@ function ich() {
   <details class="card"><summary>Einstellungen</summary><form data-f="settings">
     <label for="snm">Dein Name</label><input id="snm" name="name" value="${esc(S.name)}" autocomplete="given-name">
     <label for="sq">Aufhör-Datum</label><input type="date" id="sq" name="quitDate" value="${S.quitDate}" required>
-    <label for="sc">Ausgaben pro Tag vorher (€)</label><input id="sc" name="costPerDay" inputmode="decimal" value="${String(S.costPerDay).replace('.', ',')}">
+    <label for="sc">Ausgaben pro Monat vorher (€)</label><input id="sc" name="costMonth" inputmode="decimal" value="${S.costPerDay ? Math.round(S.costPerDay * 365 / 12) : ''}">
+    <p class="faint">Das sind ${eur2(S.costPerDay)} pro Tag.</p>
     <label for="sg">Sparziel, z. B. Schulden abbauen</label><input id="sg" name="goalLabel" value="${esc(S.goal.label)}" placeholder="z. B. Ratenkredit">
     <label for="sa">Betrag (€)</label><input id="sa" name="goalAmount" inputmode="decimal" value="${S.goal.amount || ''}">
     <label>Automatisch sperren nach</label>${radios('lockMin', ['2 Min', '5 Min', '15 Min', '60 Min'], 0).replace(/value="(\d)"/g, (m, i) => `value="${[2, 5, 15, 60][i]}"${[2, 5, 15, 60][i] === S.lockMin ? ' checked' : ''}`)}
@@ -452,7 +455,7 @@ function start() {
   <form class="card" data-f="setup">
     <label for="onm">Wie heißt du?</label><input id="onm" name="name" autocomplete="given-name" required>
     <label for="oq">Ab wann bist du konsumfrei?</label><input type="date" id="oq" name="quitDate" value="${today()}" required>
-    <label for="oc">Wie viel hast du ungefähr pro Tag ausgegeben (€)?</label><input id="oc" name="costPerDay" inputmode="decimal" placeholder="z. B. 10">
+    <label for="oc">Wie viel hast du ungefähr pro Monat ausgegeben (€)?</label><input id="oc" name="costMonth" inputmode="decimal" placeholder="z. B. 300">
     <label for="or1">Warum hörst du auf? In deinen Worten.</label>
     <input id="or1" name="r1" placeholder="Grund 1"><p></p><input name="r2" placeholder="Grund 2 (optional)"><p></p><input name="r3" placeholder="Grund 3 (optional)">
     <label for="og">Wofür soll das gesparte Geld sein? (optional)</label><input id="og" name="goalLabel" placeholder="z. B. Schulden abbauen">
@@ -1115,12 +1118,12 @@ const forms = {
   settings(v) {
     S.name = v.name.trim(); if (v.lockMin) S.lockMin = +v.lockMin;
     if (isDate(v.quitDate)) S.quitDate = v.quitDate;
-    S.costPerDay = num(v.costPerDay); S.goal = { label: v.goalLabel.trim(), amount: num(v.goalAmount) };
+    S.costPerDay = perDay(v.costMonth); S.goal = { label: v.goalLabel.trim(), amount: num(v.goalAmount) };
     save(); toast('Gespeichert.'); render();
   },
   setup(v) {
     S.name = v.name.trim();
-    S.quitDate = isDate(v.quitDate) ? v.quitDate : today(); S.costPerDay = num(v.costPerDay);
+    S.quitDate = isDate(v.quitDate) ? v.quitDate : today(); S.costPerDay = perDay(v.costMonth);
     S.reasons = [v.r1, v.r2, v.r3].map(r => r.trim()).filter(Boolean);
     S.goal = { label: v.goalLabel.trim(), amount: num(v.goalAmount) }; S.setup = true;
     save(); go('#heute');
