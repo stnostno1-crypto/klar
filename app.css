@@ -249,3 +249,4 @@ details.sub{margin:0;border-bottom:1px solid var(--line)}details.sub:last-child{
 details.sub summary{font-weight:600}
 .check .faint{white-space:nowrap;text-align:right}
 details.sub ol{font-weight:400}
+ul.list.flat{padding:0;margin:8px 0 12px}

@@ -62,7 +62,7 @@ const nm = (pre = ', ') => S?.name ? pre + esc(S.name) : '';
 // ---------- Daten ----------
 const fresh = () => ({
   v: V, setup: false, quitDate: today(), costPerDay: 0, goal: { label: '', amount: 0 },
-  name: '', speak: true, lockMin: 5, xpBest: 0, draft: null, evening: null, seenIntro: false, values: [], letters: [], best: {}, shop: { week: '', done: [], base: [] }, reasons: [], plans: [], contacts: [], entries: [], checklist: {}, lastBackup: null, seen: [],
+  name: '', speak: true, lockMin: 5, xpBest: 0, draft: null, evening: null, seenIntro: false, values: [], letters: [], best: {}, gone: [], shop: { week: '', done: [], base: [] }, reasons: [], plans: [], contacts: [], entries: [], checklist: {}, lastBackup: null, seen: [],
   distractions: ['10 Minuten rausgehen', 'Kalt duschen', 'Jemanden anrufen', 'Etwas essen oder trinken', 'Musik an und aufräumen']
 });
 const migrations = {}; // z. B. 1: d => ({ ...d, v: 2, neuesFeld: [] })
@@ -202,6 +202,7 @@ function heute() {
   ${local(today()).getDay() === 0 ? '<a class="note block" href="#tagebuch"><b>Dein Wochenrückblick ist da.</b> Schau dir an, was diese Woche passiert ist →</a>' : ''}
   <div class="note">${s.lapsedToday ? '<b>Passiert.</b> Morgen startet die nächste Runde. Tage, XP und Pflanze bleiben.' : `<b>Tag ${s.streak + 1}.</b> ${withdrawal(s.streak)}`}</div>
   ${reasonsCard()}
+  ${goneCard()}
   <p class="mut center">Dunkle Gedanken oder starke Angst? <a href="#hilfe">Hier gibt es sofort Hilfe.</a></p>`;
 }
 
@@ -221,6 +222,15 @@ function goalCard(s) {
 }
 // Jeden Tag ein anderer deiner Gründe
 const reasonsCard = () => S.reasons.length ? `<div class="card center"><div class="faint">Dein Warum</div><p class="big">${esc(S.reasons[days(S.quitDate, today()) % S.reasons.length] || S.reasons[0])}</p></div>` : '';
+// Was Cannabis schlechter gemacht hat und jetzt weg ist. Bleibt nach dem Hinzufügen offen.
+let goneOpen = false;
+function goneCard() {
+  const g = S.gone, open = goneOpen; goneOpen = false;
+  return `<details class="card"${open ? ' open' : ''}><summary><div class="grow"><div class="faint">Was ich nicht vermisse${g.length ? ` · ${g.length}` : ''}</div>
+    <b>${g.length ? esc(g[days(S.quitDate, today()) % g.length]) : 'Was ist ohne Gras besser geworden?'}</b></div></summary>
+    ${g.length ? `<ul class="list flat">${g.map((x, i) => `<li><span class="grow">${esc(x)}</span><button class="link danger" data-a="rm" data-k="gone" data-i="${i}">Entfernen</button></li>`).join('')}</ul>` : ''}
+    <form data-f="add" data-k="gone" class="row"><input name="text" required placeholder="z. B. Rücken- und Nackenschmerzen" autocomplete="off" class="grow"><button class="pri">+</button></form></details>`;
+}
 function eveningCard() {
   const h = new Date().getHours(); if (h >= DAY_START_H && h < 16) return '';
   const e = S.evening?.date === today() ? S.evening : null;
@@ -772,6 +782,7 @@ function filmCards() {
     'Der erste Zug. Zwanzig Minuten fühlt es sich an wie früher.', 'Dann: Couch, Handy, Snacks. Der Abend ist weg.',
     'Morgen früh: schwerer Kopf. Und der Gedanke: Jetzt ist es eh egal.',
     s.streak ? `Deine Runde von ${plural(s.streak, 'Tag', 'Tagen')} ist vorbei.` : 'Und morgen geht alles wieder von vorn los.',
+    ...(S.gone.length ? [`Und das käme zurück: ${esc(S.gone[0])}`] : []),
     ...(S.reasons.length ? [`Und das rückt wieder weiter weg: ${esc(S.reasons[0])}`] : [])];
 }
 const TOOLS = {
@@ -957,7 +968,7 @@ const actions = {
   fweek(d) { foodView = d.v === foodWeek(today()) ? null : d.v; render(); },
   shopreset() { S.shop.done = []; save(); render(); },
   del(d) { S.entries = S.entries.filter(e => e.id !== d.id); save(); render(); },
-  rm(d) { S[d.k].splice(+d.i, 1); save(); render(); },
+  rm(d) { S[d.k].splice(+d.i, 1); save(); if (d.k === 'gone') goneOpen = true; render(); },
   close(d, el) { el.closest('.overlay').remove(); celebrate(); },
   wipe() { try { localStorage.removeItem(KEY); localStorage.removeItem(EKEY); } catch {} key = null; salt = null; S = null; go('#heute'); },
   lock() { lock(); },
@@ -1099,7 +1110,7 @@ const forms = {
     const k = f.dataset.k;
     S[k].push(k === 'plans' ? { id: uid(), trigger: v.trigger.trim(), action: v.action.trim() }
       : k === 'contacts' ? { id: uid(), name: v.name.trim(), phone: v.phone.trim() } : v.text.trim());
-    save(); if (k === 'plans') toast(`+${XP.plan} XP · Plan gespeichert`); render();
+    save(); if (k === 'plans') toast(`+${XP.plan} XP · Plan gespeichert`); if (k === 'gone') { goneOpen = true; toast('Notiert. Weg ist weg.'); } render();
   },
   settings(v) {
     S.name = v.name.trim(); if (v.lockMin) S.lockMin = +v.lockMin;
@@ -1200,7 +1211,7 @@ function live() {
   upd(); tick = setInterval(upd, 1000);
 }
 function breathe() {
-  const lines = [...S.reasons, ...S.values.map(v => `Dir wichtig: ${v}`), ...ownWords(), 'Verlangen kommt in Wellen und geht wieder.', 'Du musst jetzt nichts entscheiden.'];
+  const lines = [...S.reasons, ...S.gone.map(g => `Vermisst du nicht: ${g}`), ...S.values.map(v => `Dir wichtig: ${v}`), ...ownWords(), 'Verlangen kommt in Wellen und geht wieder.', 'Du musst jetzt nichts entscheiden.'];
   sosS.curve ||= [];
   if (!sosS.t0) { sosS.t0 = Date.now(); sosS.n0 = sosS.curve.length; }
   const upd = () => {
