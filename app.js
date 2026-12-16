@@ -209,7 +209,6 @@ function heute() {
   <div class="note">${s.lapsedToday ? '<b>Passiert.</b> Morgen startet die nächste Runde. Tage, XP und Pflanze bleiben.' : `<b>Tag ${s.streak + 1}.</b> ${withdrawal(s.streak)}`}</div>
   ${reasonsCard()}
   ${goneCard()}
-  <button class="full mb" data-a="widget">Widget-Update kopieren</button><textarea id="wexp" readonly hidden></textarea>
   <p class="mut center">Dunkle Gedanken oder starke Angst? <a href="#hilfe">Hier gibt es sofort Hilfe.</a></p>`;
 }
 
@@ -434,6 +433,7 @@ function ich() {
     <p class="faint">Das Backup ist mit deinem aktuellen Passwort verschlüsselt. Zum Wiederherstellen brauchst du das Passwort, das beim Sichern galt.</p>
     <button class="pri full" data-a="export">Backup sichern</button>
     <textarea id="exp" readonly hidden></textarea>
+    <p></p><button class="full" data-a="widget">Widget-Update kopieren</button><textarea id="wexp" readonly hidden></textarea>
     ${importUi()}
     ${localStorage.getItem(PREV) ? '<p></p><button class="full" data-a="undoRestore" data-confirm="Aktuelle Daten verwerfen? Nochmal tippen">Letzte Wiederherstellung rückgängig</button>' : ''}
   </details>
