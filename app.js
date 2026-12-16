@@ -2,7 +2,7 @@
 {
 // ---------- Konstanten ----------
 const V = 1, KEY = 'klar.v1';
-const TRIGGERS = ['Langeweile', 'Stress', 'Feierabend', 'Freunde', 'Müdigkeit', 'Schlaf', 'Ärger', 'Traurigkeit', 'Einsamkeit', 'Party', 'Gewohnheit'];
+const TRIGGERS = ['Zahltag', 'Langeweile', 'Stress', 'Feierabend', 'Freunde', 'Müdigkeit', 'Schlaf', 'Ärger', 'Traurigkeit', 'Einsamkeit', 'Party', 'Gewohnheit'];
 const MOOD = ['mies', 'schlecht', 'okay', 'gut', 'super'];
 const CRAVE = ['keins', 'leicht', 'mittel', 'stark', 'heftig'];
 const SLEEP = ['mies', 'okay', 'gut'];
@@ -15,7 +15,7 @@ const MILESTONES = [
 // Level steigen nur – nichts wird je abgezogen.
 const LEVELS = [[0, 'Samen'], [40, 'Keim'], [120, 'Spross'], [250, 'Setzling'], [450, 'Staude'], [750, 'Strauch'], [1150, 'Bäumchen'], [1700, 'Baum'], [2500, 'Hain'], [3600, 'Wald']];
 const FIRST_WEEK = [
-  ['vorrat', 'Vorräte und Zubehör entsorgt'], ['kontakte', 'Kontakte zum Kaufen gelöscht oder stummgeschaltet'],
+  ['vorrat', 'Vorräte und Zubehör entsorgt'], ['kontakte', 'Shop-Konto, App und Newsletter gelöscht'],
   ['abende', 'Die nächsten Abende geplant'], ['person', 'Einer Vertrauensperson Bescheid gesagt'],
   ['plaene', 'Wenn-Dann-Pläne für schwierige Situationen gemacht'], ['backup', 'Erstes Backup gemacht']
 ];
@@ -47,6 +47,8 @@ const days = (a, b) => Math.round((utc(b) - utc(a)) / 864e5);
 const addDays = (s, n) => new Date(utc(s) + n * 864e5).toISOString().slice(0, 10);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const num = v => Math.max(0, parseFloat(String(v ?? '').replace(',', '.')) || 0);
+const isPayday = () => { if (!S.payday) return false; const d = local(today()), last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); return d.getDate() === Math.min(S.payday, last); };
+const nextMilestone = () => S.milestones.filter(m => m.date >= today()).sort((a, b) => a.date.localeCompare(b.date))[0];
 const perDay = month => num(month) * 12 / 365; // Monatsbetrag → Tagesbetrag (ein Jahr hat 365, nicht 360 Tage)
 const eur2 = n => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(n);
 const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
@@ -64,7 +66,7 @@ const nm = (pre = ', ') => S?.name ? pre + esc(S.name) : '';
 // ---------- Daten ----------
 const fresh = () => ({
   v: V, setup: false, quitDate: today(), costPerDay: 0, goal: { label: '', amount: 0 },
-  name: '', speak: true, lockMin: 5, xpBest: 0, draft: null, evening: null, seenIntro: false, values: [], letters: [], best: {}, gone: [], shop: { week: '', done: [], base: [] }, reasons: [], plans: [], contacts: [], entries: [], checklist: {}, lastBackup: null, seen: [],
+  name: '', speak: true, lockMin: 5, xpBest: 0, draft: null, evening: null, seenIntro: false, values: [], letters: [], best: {}, gone: [], payday: 0, milestones: [], shop: { week: '', done: [], base: [] }, reasons: [], plans: [], contacts: [], entries: [], checklist: {}, lastBackup: null, seen: [],
   distractions: ['10 Minuten rausgehen', 'Kalt duschen', 'Jemanden anrufen', 'Etwas essen oder trinken', 'Musik an und aufräumen']
 });
 const migrations = {}; // z. B. 1: d => ({ ...d, v: 2, neuesFeld: [] })
@@ -186,7 +188,9 @@ function heute() {
     <div class="mega gt" data-count="${s.free}">${s.free}</div>
     <div class="sub">${s.free === 1 ? 'konsumfreier Tag' : 'konsumfreie Tage'}</div>
     <div class="ticker">Aktuelle Runde <b id="tick">–</b></div>
+    ${(m => m ? `<div class="sub mile">${days(s.t, m.date) ? `${esc(m.label)}: noch ${plural(days(s.t, m.date), 'Tag', 'Tage')}` : `Heute: ${esc(m.label)}. Geschafft!`}</div>` : '')(nextMilestone())}
   </div>
+  ${isPayday() ? `<div class="note"><b>Zahltag.</b> ${(p => p ? `Dein Plan: ${esc(p.action)}` : 'Überweis deinen Sparbetrag jetzt, bevor das Geld woanders hingeht.')(S.plans.find(x => x.trigger.toLowerCase() === 'zahltag'))}</div>` : ''}
   ${S.letters.filter(l => l.open <= s.t && !l.read).map(l => `<button class="note block full" data-a="bopen" data-id="${l.id}"><b>✉ Ein Brief von dir ist da.</b> Geschrieben am ${fmtDay(l.date)} →</button>`).join('')}
   ${checkinCard(s.t)}
   <div class="tiles">
@@ -217,7 +221,7 @@ function withdrawal(d) {
 }
 function goalCard(s) {
   const ready = Math.max(0, Math.round(s.saved - s.paid));
-  return `<details class="card"><summary><div class="grow"><div class="row"><b class="grow">${esc(S.goal.label || 'Sparziel')}</b><span class="mut">${eur(Math.min(s.paid, S.goal.amount))} / ${eur(S.goal.amount)}</span></div>
+  return `<details class="card"${isPayday() ? ' open' : ''}><summary><div class="grow"><div class="row"><b class="grow">${esc(S.goal.label || 'Sparziel')}</b><span class="mut">${eur(Math.min(s.paid, S.goal.amount))} / ${eur(S.goal.amount)}</span></div>
     <div class="track"><div class="bar goldbar" data-w="${Math.min(100, s.paid / S.goal.amount * 100)}"></div></div></div></summary>
     ${ready > 0 ? `<p class="mut">${eur(ready)} nicht ausgegeben und bereit zum Überweisen.</p>` : '<p class="faint">Alles Gesparte ist schon überwiesen. Stark.</p>'}
     <form data-f="paid" class="row"><input name="amount" inputmode="decimal" placeholder="Betrag in €" value="${ready || ''}" class="grow" aria-label="Überwiesener Betrag"><button class="pri">Überwiesen ✓</button></form></details>`;
@@ -256,7 +260,8 @@ function checkinCard(t) {
   return `<form class="card due" data-f="checkin" data-p="${part}">${head}
     <label>Stimmung</label>${radios('mood', MOOD, 1, 'mood', true).replace(/data-h="(\d+)"/g, (x, h) => `data-h="${150 - h}"`)}
     <label>Verlangen</label>${radios('craving', CRAVE, 1, 'mood', true)}
-    ${ev ? `<label>Drei gute Dinge heute</label>${['Eins', 'Zwei', 'Drei'].map((ph, i) => `<input name="g${i}" class="mb" placeholder="${ph}" autocomplete="off">`).join('')}<p class="faint">Jedes wird ein Stern an deinem Himmel.</p>`
+    ${ev ? `<label>Drei gute Dinge heute</label>${['Eins', 'Zwei', 'Drei'].map((ph, i) => `<input name="g${i}" class="mb" placeholder="${ph}" autocomplete="off">`).join('')}<p class="faint">Jedes wird ein Stern an deinem Himmel.</p>
+      <label for="cdiff">Was war heute anders, weil ich nüchtern war?</label><input id="cdiff" name="diff" autocomplete="off" placeholder="Ein Satz reicht"><p></p>`
       : `<label>Schlaf letzte Nacht</label><div class="row">${radios('sleep', SLEEP)}<span class="chips"><input type="checkbox" name="dream" id="dr"><label for="dr">Kifftraum</label></span></div><p></p>`}
     <button class="pri full">Speichern · +${XP.checkin} XP</button>
     <p class="mut center pad">Konsumiert? <a href="#ausrutscher">Eintragen</a></p></form>`;
@@ -365,7 +370,7 @@ function item(e) {
     : e.type === 'checkin' ? `Stimmung ${MOOD[e.mood - 1]}, Verlangen ${CRAVE[e.craving - 1]}` : e.type === 'session' ? `${e.name} · Tag ${e.day}` : e.type === 'paid' ? eur(e.amount) : e.type === 'practice' ? e.name : '';
   return `<li><div class="grow"><div class="row"><span class="tag ${tag[1]}">${tag[0]}</span><span class="faint">${fmtAt(e.at)}</span></div>
     <div>${esc(main)}${e.trigger ? ` · ${esc(e.trigger)}` : ''}</div>${e.curve?.length > 2 ? wave(e.curve, '', 'spark') : ''}
-    ${e.note ? `<div class="mut">${esc(e.note)}</div>` : ''}${e.plan24 ? `<div class="mut">Plan: ${esc(e.plan24)}</div>` : ''}${(e.answers || []).filter(x => x.a).map(x => `<div class="qa"><div class="faint">${esc(x.q)}</div>${esc(x.a)}</div>`).join('')}</div>
+    ${e.note ? `<div class="mut">${esc(e.note)}</div>` : ''}${e.plan24 ? `<div class="mut">Plan: ${esc(e.plan24)}</div>` : ''}${e.good ? `<div class="mut">★ ${e.good.map(esc).join(' · ')}</div>` : ''}${e.diff ? `<div class="qa"><div class="faint">Anders, weil nüchtern</div>${esc(e.diff)}</div>` : ''}${(e.answers || []).filter(x => x.a).map(x => `<div class="qa"><div class="faint">${esc(x.q)}</div>${esc(x.a)}</div>`).join('')}</div>
     <button class="link danger" data-a="del" data-id="${esc(e.id)}" data-confirm="Sicher?">Löschen</button></li>`;
 }
 
@@ -408,6 +413,8 @@ function ich() {
     `<label for="pt">Wenn …</label><input id="pt" name="trigger" list="trg" required placeholder="z. B. Feierabend">
      <datalist id="trg">${TRIGGERS.map(t => `<option value="${esc(t)}">`).join('')}</datalist>
      <label for="pa">dann …</label><input id="pa" name="action" required placeholder="z. B. gehe ich direkt eine Runde laufen">`)}
+  ${listEd('milestones', 'Etappenziele', S.milestones.map(m => `${m.date < today() ? '✓ ' : ''}${esc(m.label)} <span class="faint">${fmtDay(m.date)}</span>`),
+    '<label for="ml">Was?</label><input id="ml" name="label" required placeholder="z. B. Weihnachten"><label for="md">Wann?</label><input id="md" name="date" type="date" required>')}
   ${listEd('contacts', 'Menschen, die ich anrufen kann', S.contacts.map(c => `${esc(c.name)} <span class="faint">${esc(c.phone)}</span>`),
     '<label for="cn2">Name</label><input id="cn2" name="name" required><label for="cp">Telefon</label><input id="cp" name="phone" type="tel" required>')}
   ${listEd('distractions', 'Was mir in akuten Momenten hilft', S.distractions.map(esc), '<input name="text" required placeholder="z. B. Liegestütze bis zur Erschöpfung">')}
@@ -416,6 +423,7 @@ function ich() {
     <label for="sq">Aufhör-Datum</label><input type="date" id="sq" name="quitDate" value="${S.quitDate}" required>
     <label for="sc">Ausgaben pro Monat vorher (€)</label><input id="sc" name="costMonth" inputmode="decimal" value="${S.costPerDay ? Math.round(S.costPerDay * 365 / 12) : ''}">
     <p class="faint">Das sind ${eur2(S.costPerDay)} pro Tag.</p>
+    <label for="spd">Zahltag (Tag im Monat)</label><input id="spd" name="payday" inputmode="numeric" placeholder="z. B. 1" value="${S.payday || ''}">
     <label for="sg">Sparziel, z. B. Schulden abbauen</label><input id="sg" name="goalLabel" value="${esc(S.goal.label)}" placeholder="z. B. Ratenkredit">
     <label for="sa">Betrag (€)</label><input id="sa" name="goalAmount" inputmode="decimal" value="${S.goal.amount || ''}">
     <label>Automatisch sperren nach</label>${radios('lockMin', ['2 Min', '5 Min', '15 Min', '60 Min'], 0).replace(/value="(\d)"/g, (m, i) => `value="${[2, 5, 15, 60][i]}"${[2, 5, 15, 60][i] === S.lockMin ? ' checked' : ''}`)}
@@ -699,7 +707,18 @@ function verlauf() {
   return `<div class="row"><a class="link" href="#heute">← Heute</a></div><h1>Verlauf</h1>
   <div class="chips mb">${STATS.map(([k, l]) => `<button class="chip ${k === statK ? 'on' : ''}" data-a="stat" data-k="${k}">${l}</button>`).join('')}</div>
   <div class="card"><div class="mega-s gt">${cfg[0]}</div><div class="mut">${cfg[1]}</div>
-    ${vals.length ? `${chart(pts, cfg[2])}<p class="faint center" id="ro">Tipp oder zieh übers Diagramm</p>` : '<p class="mut pad">Noch keine Daten. Sie entstehen mit deinen Check-ins.</p>'}</div>`;
+    ${vals.length ? `${chart(pts, cfg[2])}<p class="faint center" id="ro">Tipp oder zieh übers Diagramm</p>` : '<p class="mut pad">Noch keine Daten. Sie entstehen mit deinen Check-ins.</p>'}</div>
+  ${timeline(s.streak)}`;
+}
+// Was als Nächstes besser wird: grobe Richtwerte, gemessen an der aktuellen Runde
+const BENEFITS = [[14, 'Woche 1–2', 'Die akuten Entzugszeichen klingen ab'], [28, 'Woche 2–4', 'Schlaf und Träume normalisieren sich'],
+  [90, 'Monat 1–3', 'Konzentration, Gedächtnis und Antrieb kommen zurück'], [365, 'Monat 6–12', 'Stimmung und Alltag werden stabiler']];
+function timeline(d) {
+  const cur = BENEFITS.findIndex(([end]) => d < end);
+  return `<div class="card"><h2>Was als Nächstes besser wird</h2><ul class="list flat tl">${BENEFITS.map(([end, when, what], i) => {
+    const st = cur < 0 || i < cur ? 'done' : i === cur ? 'now' : '';
+    return `<li class="${st}"><span class="dot">${st === 'done' ? '✓' : ''}</span><span class="grow"><span class="faint">${when}${st === 'now' ? ` · Tag ${d + 1}` : ''}</span><br>${what}</span></li>`; }).join('')}</ul>
+    <p class="faint">Richtwerte. Bei jedem etwas anders, aber die Richtung stimmt.</p></div>`;
 }
 function himmel() {
   const g = goodThings();
@@ -1094,7 +1113,7 @@ const forms = {
     if (!v.mood || !v.craving) return toast('Bitte Stimmung und Verlangen wählen.');
     const good = [v.g0, v.g1, v.g2].map(x => (x || '').trim()).filter(Boolean);
     S.entries.push({ id: uid(), type: 'checkin', at: nowIso(), date: today(), part: f.dataset.p, mood: +v.mood, craving: +v.craving,
-      ...(v.sleep ? { sleep: +v.sleep } : {}), ...(v.dream ? { dream: true } : {}), ...(good.length ? { good } : {}) });
+      ...(v.sleep ? { sleep: +v.sleep } : {}), ...(v.dream ? { dream: true } : {}), ...(good.length ? { good } : {}), ...(v.diff?.trim() ? { diff: v.diff.trim() } : {}) });
     save(); toast(`+${XP.checkin} XP${good.length ? ` · ${plural(good.length, 'neuer Stern', 'neue Sterne')}` : ' · Danke fürs Einchecken'}`); if (good.length) confetti(); render();
   },
   lapse(v) {
@@ -1111,6 +1130,7 @@ const forms = {
   },
   add(v, f) {
     const k = f.dataset.k;
+    if (k === 'milestones') { if (!isDate(v.date)) return toast('Bitte ein Datum wählen.'); S.milestones.push({ id: uid(), label: v.label.trim(), date: v.date }); S.milestones.sort((a, b) => a.date.localeCompare(b.date)); save(); return render(); }
     S[k].push(k === 'plans' ? { id: uid(), trigger: v.trigger.trim(), action: v.action.trim() }
       : k === 'contacts' ? { id: uid(), name: v.name.trim(), phone: v.phone.trim() } : v.text.trim());
     save(); if (k === 'plans') toast(`+${XP.plan} XP · Plan gespeichert`); if (k === 'gone') { goneOpen = true; toast('Notiert. Weg ist weg.'); } render();
@@ -1118,7 +1138,7 @@ const forms = {
   settings(v) {
     S.name = v.name.trim(); if (v.lockMin) S.lockMin = +v.lockMin;
     if (isDate(v.quitDate)) S.quitDate = v.quitDate;
-    S.costPerDay = perDay(v.costMonth); S.goal = { label: v.goalLabel.trim(), amount: num(v.goalAmount) };
+    S.payday = Math.min(31, Math.max(0, Math.round(num(v.payday)))); S.costPerDay = perDay(v.costMonth); S.goal = { label: v.goalLabel.trim(), amount: num(v.goalAmount) };
     save(); toast('Gespeichert.'); render();
   },
   setup(v) {

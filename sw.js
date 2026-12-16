@@ -1,4 +1,4 @@
-const VERSION = 'klar-12';
+const VERSION = 'klar-13';
 const FILES = ['./', 'index.html', 'app.css', 'program.js', 'essen.js', 'app.js', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

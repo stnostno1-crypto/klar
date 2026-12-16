@@ -461,6 +461,15 @@ const LIB = [
     [30, 'Eine Hand auf die Brust, eine auf den Bauch. Spür die Wärme.'], [40, 'Sag dir: Das ist gerade schwer.'],
     [40, 'Anderen geht es auch so. Du bist damit nicht allein.'], [60, 'Ich darf freundlich zu mir sein. Atme in die Wärme deiner Hände.'],
     [45, 'Was würdest du einem guten Freund jetzt sagen? Sag es dir selbst.'], [15, 'Bleib noch einen Moment so.']] },
+  { id: 'allein', name: 'Allein, nicht einsam', sub: 'Einsamkeit aushalten, ohne sie zu betäuben', tags: ['einsam'], steps: [
+    [30, 'Setz dich hin. Du bist gerade allein. Das darf so sein.'],
+    [45, 'Wie fühlt sich das Alleinsein im Körper an? Leere, Enge, Schwere? Such die Stelle.'],
+    [60, 'Atme dorthin, ohne es wegzumachen. Früher hat Kiffen dieses Gefühl gedämpft. Jetzt lernst du, es zu halten.'],
+    [60, 'Sag dir leise: Ich bin allein, aber ich bin bei mir.'],
+    [60, 'Leg eine Hand auf die Brust. Spür deinen Herzschlag. Jemand ist hier: du.'],
+    [45, 'Denk an einen Menschen, bei dem du dich gesehen gefühlt hast. Lass die Wärme kurz zu.'],
+    [45, 'Einsamkeit ist ein Signal: Du brauchst Verbindung. Was ist ein kleiner Schritt dahin, heute oder morgen?'],
+    [20, 'Atme aus. Das Gefühl war da, und du bist geblieben.']] },
   { id: 'verbunden', name: 'Verbunden', sub: 'Gegen das Gefühl, allein zu sein', tags: ['einsam'], steps: [
     [30, 'Denk an einen Menschen, der dir gut tut. Sieh ihn vor dir.'], [60, 'Wünsch ihm still: Mögest du gesund sein. Mögest du Ruhe finden.'],
     [60, 'Jetzt dir selbst: Möge ich gesund sein. Möge ich Ruhe finden.'], [60, 'Denk an all die Menschen, die gerade auch aufhören. Es sind Tausende.'],
@@ -521,19 +530,19 @@ const NEIN = [
       ['Seit es mir besser geht.', 2, 'Stark. Und wahr.'],
       ['Weiß nicht, ist so ne Phase.', 1, 'Klein machen geht. Du darfst aber dazu stehen.'],
       ['Ach egal, gib her.', 0, 'Gruppendruck ist echt. Nächstes Mal: früher gehen oder mit jemandem, der Bescheid weiß.']] }] },
-  { t: 'Der Dealer', who: 'Dealer', rounds: [
-    { m: 'Hab wieder was rein. Gleicher Preis wie immer.', o: [
-      ['Kein Bedarf mehr. Schreib mir bitte nicht mehr.', 2, 'Klar. Danach: Nummer blockieren.'],
-      ['Grad nicht, danke.', 1, '„Grad nicht“ heißt für ihn: später nochmal fragen.'],
-      ['Wie viel hast du?', 0, 'Nachfragen öffnet die Tür. Lieber gar nicht antworten.']] },
-    { m: 'Sicher? Hab auch Rabatt für dich.', o: [
-      ['Sicher.', 2, 'Ein Wort reicht.'],
-      ['Ich meld mich, wenn was ist.', 1, 'Lässt die Hintertür offen.'],
-      ['Wie viel Rabatt?', 0, 'Genau so fangen Rückfälle an. Nicht verhandeln.']] },
-    { m: 'Okay, meld dich einfach.', o: [
-      ['(Nummer blockieren)', 2, 'Bester Zug von allen. Mach es jetzt wirklich.'],
-      ['(nicht antworten)', 1, 'Gut. Noch besser: blockieren.'],
-      ['Mach ich.', 0, 'Lass es nicht so stehen. Blockieren ist kein Drama, sondern Schutz.']] }] },
+  { t: 'Zahltag und Online-Shop', who: 'Shop', rounds: [
+    { m: 'Zahltag-Special: 15 % auf alles, nur heute.', o: [
+      ['(Mail löschen, Newsletter abbestellen)', 2, 'Genau. Was nicht ankommt, musst du nicht aushalten.'],
+      ['(Mail ungelesen lassen)', 1, 'Okay, aber sie bleibt da und wartet.'],
+      ['(Kurz reinschauen)', 0, 'Reinschauen ist der erste Schritt in den Warenkorb.']] },
+    { m: 'Dein Warenkorb wartet noch auf dich.', o: [
+      ['(Konto beim Shop löschen)', 2, 'Stärkster Zug. Ohne Konto wird aus einem Klick eine halbe Stunde.'],
+      ['(Shop-App vom Handy löschen)', 1, 'Gut. Das Konto gibt es aber noch.'],
+      ['(Warenkorb nur ansehen)', 0, 'Ansehen macht Lust. Schließen und rausgehen.']] },
+    { m: 'Letzte Chance: Angebot endet um Mitternacht.', o: [
+      ['Das Geld ist schon auf meinem Sparkonto.', 2, 'Zahltag-Plan umgesetzt. Was weg ist, kann nicht ausgegeben werden.'],
+      ['Ich warte bis morgen und schau dann.', 1, 'Besser als jetzt. Morgen ist das Verlangen meist kleiner.'],
+      ['Na gut, nur eine kleine Bestellung.', 0, 'Auch die kleinste Bestellung ist eine. Spul den Film zu Ende.']] }] },
   { t: 'Die Stimme im Kopf', who: 'Deine innere Stimme', rounds: [
     { m: 'Harter Tag. Du hast dir was verdient.', o: [
       ['Stimmt. Einen guten Abend. Ohne.', 2, 'Du gibst dem Bedürfnis recht, aber nicht dem Mittel.'],
@@ -556,14 +565,14 @@ const WHEEL = ['20 Liegestütze', 'Kalt duschen', 'Ein Glas Wasser, ganz langsam
 
 // Ketten-Baukasten (Verhaltensanalyse): pro Glied Auswahl und Ideen, wie man es bricht
 const CHAIN = [
-  { k: 'Situation', q: 'Wann wird es eng?', o: ['Feierabend allein', 'Wochenende ohne Plan', 'Nach Streit', 'Freunde kiffen', 'Kann nicht schlafen', 'Stress bei der Arbeit'],
+  { k: 'Situation', q: 'Wann wird es eng?', o: ['Zahltag', 'Feierabend allein', 'Wochenende ohne Plan', 'Nach Streit', 'Freunde kiffen', 'Kann nicht schlafen', 'Stress bei der Arbeit'],
     fix: ['Den Abend vorher planen', 'Nicht allein bleiben, jemanden treffen', 'Direkt nach Feierabend Sport'] },
   { k: 'Gedanke', q: 'Was sagt dein Kopf dann?', o: ['Hab ich mir verdient', 'Nur einmal', 'Sonst halte ich das nicht aus', 'Ist eh egal', 'Sonst schlafe ich nicht'],
     fix: ['Den Film zu Ende spielen', 'Den Gedanken nur bemerken: „Ah, der wieder“', 'Mir sagen: Einmal ist nie einmal'] },
   { k: 'Gefühl', q: 'Was fühlst du?', o: ['Leere', 'Druck', 'Wut', 'Traurigkeit', 'Unruhe', 'Einsamkeit'],
     fix: ['Welle reiten, 6 Minuten', 'Seufzer-Atmung', 'Jemanden anrufen'] },
-  { k: 'Handlung', q: 'Was tust du dann?', o: ['Dealer anschreiben', 'Zu Freunden fahren', 'Reste suchen', 'Rumsitzen und grübeln'],
-    fix: ['Nummer blockieren', '20 Minuten warten, dann neu entscheiden', 'Raus aus der Wohnung'] },
+  { k: 'Handlung', q: 'Was tust du dann?', o: ['Online bestellen', 'Zu Freunden fahren', 'Reste suchen', 'Rumsitzen und grübeln'],
+    fix: ['Shop-Konto löschen', '20 Minuten warten, dann neu entscheiden', 'Raus aus der Wohnung'] },
   { k: 'Folge', q: 'Und am Ende?', o: ['Konsum', 'Schlechtes Gewissen', 'Abend verloren', 'Schlecht geschlafen'] }
 ];
 

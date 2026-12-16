@@ -250,3 +250,9 @@ details.sub summary{font-weight:600}
 .check .faint{white-space:nowrap;text-align:right}
 details.sub ol{font-weight:400}
 ul.list.flat{padding:0;margin:8px 0 12px}
+.mile{margin-top:10px;font-size:15px;color:var(--mut)}
+.tl li{gap:14px;align-items:flex-start}
+.tl .dot{display:grid;place-items:center;width:26px;height:26px;flex:none;margin-top:2px;border-radius:50%;border:2px solid var(--line);font-size:13px;font-weight:900;color:#04120d}
+.tl .done .dot{background:var(--g1);border-color:var(--g1)}
+.tl .now .dot{border-color:var(--g1);box-shadow:0 0 12px rgba(52,211,153,.6)}
+.tl .now{color:var(--ink)}.tl li:not(.done):not(.now){color:var(--mut)}
