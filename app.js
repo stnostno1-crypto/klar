@@ -1113,9 +1113,7 @@ function widgetPrompt() {
 - Gespart: ${eur(s.saved)}
 - Tage ohne Kiffen: ${s.free}
 - Schlaf: ${ck ? `${SLEEP[ck.sleep - 1]} (${fmtDay(ck.date)})` : '–'}
-- Extra heute: ${xl}: ${xv}
-
-Falls es das Widget noch nicht gibt, bau es so: Name „Klar“, dunkler Hintergrund (#06080b), Akzent Grün bis Türkis (#34d399 bis #22d3ee), Geld in Bernstein (#fbbf24). Drei feste Felder mit großen Zahlen: Gespart, Tage, Schlaf. Darunter eine kleine Zeile „Extra heute“ mit Bezeichnung und Wert, die sich bei jedem Update ändern kann. Wenig Text. Antippen öffnet https://stnostno1-crypto.github.io/klar/`;
+- Extra heute: ${xl}: ${xv}`;
 }
 const PREV = 'klar.enc.prev';
 let restorePending = null;
