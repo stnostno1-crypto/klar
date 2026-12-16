@@ -209,6 +209,7 @@ function heute() {
   <div class="note">${s.lapsedToday ? '<b>Passiert.</b> Morgen startet die nächste Runde. Tage, XP und Pflanze bleiben.' : `<b>Tag ${s.streak + 1}.</b> ${withdrawal(s.streak)}`}</div>
   ${reasonsCard()}
   ${goneCard()}
+  <button class="full mb" data-a="widget">Widget-Update kopieren</button><textarea id="wexp" readonly hidden></textarea>
   <p class="mut center">Dunkle Gedanken oder starke Angst? <a href="#hilfe">Hier gibt es sofort Hilfe.</a></p>`;
 }
 
@@ -987,6 +988,7 @@ const actions = {
   after(d) { const e = S.entries.find(x => x.id === sosS.id); if (e) { e.after = +d.n; e.curve = [...(sosS.curve || [e.before]), +d.n]; save(); } sosS.step = 'done'; render(); confetti(); },
   uncheck(d) { S.entries = S.entries.filter(e => !(e.type === 'checkin' && e.date === today() && (e.part || 'morning') === d.p)); save(); render(); },
   stat(d) { statK = d.k; go('#verlauf'); },
+  widget() { copyText(widgetPrompt(), $('#wexp'), 'Kopiert. In den Widget-Chat der Claude-App einfügen.'); },
   fweek(d) { foodView = d.v === foodWeek(today()) ? null : d.v; render(); },
   shopreset() { S.shop.done = []; save(); render(); },
   del(d) { S.entries = S.entries.filter(e => e.id !== d.id); save(); render(); },
@@ -1089,11 +1091,31 @@ function chainPlan(action) {
   toast(`+${XP.plan} XP · Plan gespeichert. Er taucht im SOS auf.`); confetti(); tool = null; render();
 }
 function backedUp(rerender) { S.lastBackup = today(); S.checklist.backup = true; save(); if (rerender) render(); }
-function copyFallback(json) {
-  const ta = $('#exp'); ta.hidden = false; ta.value = json;
-  const manual = () => { ta.select(); toast('Text markiert. Bitte kopieren und in Notizen oder Dateien sichern.'); };
-  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(json).then(() => { toast('Backup kopiert. In Notizen oder Dateien einfügen.'); backedUp(false); }, manual);
+// Kopieren mit Rückfall: klappt die Zwischenablage nicht, wird der Text sichtbar markiert
+function copyText(text, ta, ok, onOk = () => {}) {
+  ta.hidden = false; ta.value = text;
+  const manual = () => { ta.select(); toast('Text markiert. Bitte kopieren.'); };
+  if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(() => { toast(ok); onOk(); }, manual);
   else manual();
+}
+const copyFallback = json => copyText(json, $('#exp'), 'Backup kopiert. In Notizen oder Dateien einfügen.', () => backedUp(false));
+// Widget: Klar bleibt offline, deshalb kopiert dieser Knopf einen fertigen Auftrag für den Widget-Chat in der Claude-App
+function widgetPrompt() {
+  const s = stats(), t = today(), ck = byType('checkin').filter(e => e.sleep).sort((a, b) => b.at.localeCompare(a.at))[0];
+  const mood = avgOf(byType('checkin').filter(e => days(e.date, t) < 7).map(e => e.mood));
+  const ckd = new Set(byType('checkin').map(e => e.date)); let run = 0, d = ckd.has(t) ? t : addDays(t, -1); // heute zählt erst nach dem Check-in
+  while (ckd.has(d)) { run++; d = addDays(d, -1); }
+  const m = nextMilestone();
+  const extras = [['Verlangen besiegt', String(s.cravings)], ['Stimmung (7 Tage)', mood ? MOOD[Math.round(mood) - 1] : '–'], ['Check-in-Serie', plural(run, 'Tag', 'Tage')],
+    ['Sterne am Himmel', String(goodThings().length)], ['Level', `${s.li + 1} · ${LEVELS[s.li][1]}`], ...(m ? [[m.label, `noch ${plural(days(t, m.date), 'Tag', 'Tage')}`]] : [])];
+  const [xl, xv] = extras[days(S.quitDate, t) % extras.length];
+  return `Aktualisiere mein Klar-Widget mit diesen Werten (Stand ${fmtDay(t)}):
+- Gespart: ${eur(s.saved)}
+- Tage ohne Kiffen: ${s.free}
+- Schlaf: ${ck ? `${SLEEP[ck.sleep - 1]} (${fmtDay(ck.date)})` : '–'}
+- Extra heute: ${xl}: ${xv}
+
+Falls es das Widget noch nicht gibt, bau es so: Name „Klar“, dunkler Hintergrund (#06080b), Akzent Grün bis Türkis (#34d399 bis #22d3ee), Geld in Bernstein (#fbbf24). Drei feste Felder mit großen Zahlen: Gespart, Tage, Schlaf. Darunter eine kleine Zeile „Extra heute“ mit Bezeichnung und Wert, die sich bei jedem Update ändern kann. Wenig Text. Antippen öffnet https://stnostno1-crypto.github.io/klar/`;
 }
 const PREV = 'klar.enc.prev';
 let restorePending = null;
