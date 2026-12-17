@@ -428,7 +428,7 @@ function ich() {
     <label for="sa">Betrag (€)</label><input id="sa" name="goalAmount" inputmode="decimal" value="${S.goal.amount || ''}">
     <label>Automatisch sperren nach</label>${radios('lockMin', ['2 Min', '5 Min', '15 Min', '60 Min'], 0).replace(/value="(\d)"/g, (m, i) => `value="${[2, 5, 15, 60][i]}"${[2, 5, 15, 60][i] === S.lockMin ? ' checked' : ''}`)}
     <p></p><button class="pri full">Speichern</button></form></details>
-  <details class="card"${S.lastBackup && days(S.lastBackup, today()) < 7 ? '' : ' open'}><summary>Backup</summary>
+  <details class="card"${!restorePending && S.lastBackup && days(S.lastBackup, today()) < 7 ? '' : ' open'}><summary>Backup</summary>
     <p class="mut">Deine Daten liegen nur auf diesem Gerät. Löschst du die App vom Home-Bildschirm, sind sie weg. Letztes Backup: ${S.lastBackup ? fmtDay(S.lastBackup) : 'noch keins'}.</p>
     <p class="faint">Das Backup ist mit deinem aktuellen Passwort verschlüsselt. Zum Wiederherstellen brauchst du das Passwort, das beim Sichern galt.</p>
     <button class="pri full" data-a="export">Backup sichern</button>
@@ -1119,7 +1119,7 @@ const PREV = 'klar.enc.prev';
 let restorePending = null;
 function restore(text) {
   let o = null; try { o = JSON.parse(text); } catch {}
-  if (o?.ct && o.salt && o.iv) { restorePending = o; render(); return toast('Gib das Passwort ein, das beim Sichern galt.'); }
+  if (o?.ct && o.salt && o.iv) { restorePending = o; render(); $('#rpw')?.focus(); return toast('Gib das Passwort ein, das beim Sichern galt.'); }
   const d = o && migrate(o);
   if (!d) return toast('Das ist kein gültiges Klar-Backup.');
   applyRestore(d);
